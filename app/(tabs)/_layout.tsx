@@ -6,29 +6,74 @@ export default function TabLayout() {
   const { isSignedIn } = useAuth();
 
   if(!isSignedIn){
-    <Redirect href={"/sign-in"}/>
+    return <Redirect href={"/sign-in"}/>;
   }
   return (
-    <Tabs screenOptions={{ tabBarActiveTintColor: 'blue' }}>
+    <Tabs 
+      screenOptions={{ 
+        tabBarActiveTintColor: '#3B82F6',
+        tabBarInactiveTintColor: '#9CA3AF',
+        tabBarStyle: {
+          backgroundColor: '#FFFFFF',
+          borderTopWidth: 1,
+          borderTopColor: '#E5E7EB',
+          height: 85,
+          paddingBottom: 25,
+          paddingTop: 15,
+          shadowColor: '#000',
+          shadowOffset: {
+            width: 0,
+            height: -2,
+          },
+          shadowOpacity: 0.1,
+          shadowRadius: 8,
+          elevation: 8,
+        },
+        tabBarLabelStyle: {
+          fontSize: 12,
+          fontWeight: '600',
+          marginTop: 5,
+        },
+        headerShown: false,
+      }}
+    >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <FontAwesome size={28} name="home" color={color} />,
+          title: 'Accueil',
+          tabBarIcon: ({ color, focused }) => (
+            <FontAwesome 
+              size={focused ? 26 : 24} 
+              name="home" 
+              color={color} 
+            />
+          ),
         }}
       />
       <Tabs.Screen
         name="carte"
         options={{
           title: 'Carte',
-          tabBarIcon: ({ color }) => <FontAwesome size={28} name="map" color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <FontAwesome 
+              size={focused ? 26 : 24} 
+              name="map" 
+              color={color} 
+            />
+          ),
         }}
       />
       <Tabs.Screen
       name='profile'
       options={{
-        title: 'Profile',
-        tabBarIcon: ({ color }) => <FontAwesome size={28} name="user" color={color} />,
+        title: 'Profil',
+        tabBarIcon: ({ color, focused }) => (
+          <FontAwesome 
+            size={focused ? 26 : 24} 
+            name="user" 
+            color={color} 
+          />
+        ),
       }}
       />
     </Tabs>
