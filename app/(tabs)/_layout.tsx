@@ -64,6 +64,19 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="reports"
+        options={{
+          title: 'Signalements',
+          tabBarIcon: ({ color, focused }) => (
+            <FontAwesome 
+              size={focused ? 26 : 24} 
+              name="warning" 
+              color={color} 
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
       name='profile'
       options={{
         title: 'Profil',

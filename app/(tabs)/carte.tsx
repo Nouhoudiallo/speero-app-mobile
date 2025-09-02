@@ -1,9 +1,11 @@
 import { useUser } from '@clerk/clerk-expo'
 import * as Location from 'expo-location'
-import { AlertTriangle, ChevronDown, ChevronUp, MapPin, Plus, Users } from 'lucide-react-native'
-import { useEffect, useState } from 'react'
+import { ChevronDown, ChevronUp, MapPin, Repeat2, Users } from 'lucide-react-native'
+import { useEffect, useMemo, useState } from 'react'
 import { Alert, Animated, Dimensions, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { WebView } from 'react-native-webview'
+import { useReports } from '../../src/hooks/useReportsNew'
+import { formatRelativeTime } from '../../src/utils/dateUtils'
 
 interface TrafficReport {
   id: string
@@ -26,6 +28,82 @@ export default function Carte() {
   const [isBottomSheetExpanded, setIsBottomSheetExpanded] = useState(false)
   const [bottomSheetHeight] = useState(new Animated.Value(120)) // Hauteur initiale
   const screenHeight = Dimensions.get('window').height
+  
+  // Options mémorisées pour éviter la recréation à chaque rendu
+  const reportsOptions = useMemo(() => ({ 
+    status: 'pending' as const,
+    limit: 50 
+  }), []);
+  
+  // Charger les vrais signalements depuis la base de données
+  const { reports: dbReports, isLoading, refetch } = useReports(reportsOptions);
+
+  // Fonction pour convertir les signalements de la DB en format TrafficReport
+  const convertToTrafficReports = (dbReports: any[]): TrafficReport[] => {
+    console.log('Converting DB reports:', dbReports.length, 'reports found');
+    
+    return dbReports
+      .filter(report => report.latitude && report.longitude) // Maintenant on filtre car on a de vraies coordonnées
+      .map((report, index) => {
+        const trafficReport = {
+          id: report.id.toString(),
+          location: report.description || report.title || 'Signalement de traffic', // Utiliser la description comme titre principal
+          severity: mapSeverityToFrench(report.severity),
+          description: report.description,
+          time: formatRelativeTime(report.createdAt || report.created_at || ''),
+          reportedBy: report.user ? `${report.user.firstName || 'Utilisateur'} ${(report.user.lastName || '').charAt(0)}.` : 'Utilisateur',
+          votes: Math.floor(Math.random() * 20) + 1, // Simulé pour l'instant
+          coordinates: {
+            latitude: report.latitude,
+            longitude: report.longitude
+          }
+        };
+        
+        console.log(`Report ${report.id}: ${report.title} at [${report.latitude}, ${report.longitude}] - Date: ${report.createdAt || report.created_at}`);
+        
+        return trafficReport;
+      });
+  };
+
+  const mapSeverityToFrench = (severity: string): 'faible' | 'modéré' | 'élevé' => {
+    switch (severity) {
+      case 'low': return 'faible';
+      case 'medium': return 'modéré';
+      case 'high': case 'critical': return 'élevé';
+      default: return 'modéré';
+    }
+  };
+
+  // Convertir les signalements de la base de données
+  const realTrafficReports = convertToTrafficReports(dbReports);
+  console.log('Real traffic reports:', realTrafficReports.length);
+
+  // Données simulées par défaut (pour les cas où il n'y a pas encore de signalements réels)
+  const simulatedReports: TrafficReport[] = [
+    {
+      id: 'sim1',
+      location: "Rond-point Fidel Castro",
+      coordinates: { latitude: 9.5085, longitude: -13.7122 },
+      severity: "élevé",
+      description: "Zone de test - Rond-point avec trafic simulé",
+      time: "Simulation",
+      votes: 5,
+      reportedBy: "Test"
+    },
+    {
+      id: 'sim2',
+      location: "Route Le Prince",
+      coordinates: { latitude: 9.5015, longitude: -13.7180 },
+      severity: "modéré",
+      description: "Zone de test - Route avec trafic simulé",
+      time: "Simulation",
+      votes: 3,
+      reportedBy: "Test"
+    }
+  ];
+
+  // Toujours inclure les vrais signalements, et ajouter les simulés seulement s'il n'y en a pas
+  const trafficReports = [...realTrafficReports, ...(realTrafficReports.length === 0 ? simulatedReports : [])];
 
   // Demander la permission de géolocalisation
   useEffect(() => {
@@ -41,59 +119,7 @@ export default function Carte() {
     })()
   }, [])
 
-  // Données simulées des bouchons à Conakry
-  const trafficReports: TrafficReport[] = [
-    {
-      id: '1',
-      location: "Rond-point Fidel Castro",
-      coordinates: { latitude: 9.5085, longitude: -13.7122 },
-      severity: "élevé",
-      description: "Embouteillage dense suite à un accident",
-      time: "Il y a 5 min",
-      votes: 12,
-      reportedBy: "Mamadou K."
-    },
-    {
-      id: '2',
-      location: "Route Le Prince",
-      coordinates: { latitude: 9.5015, longitude: -13.7180 },
-      severity: "modéré",
-      description: "Circulation ralentie, travaux en cours",
-      time: "Il y a 8 min",
-      votes: 7,
-      reportedBy: "Aliou S."
-    },
-    {
-      id: '3',
-      location: "Autoroute Fidel Castro",
-      coordinates: { latitude: 9.5120, longitude: -13.7085 },
-      severity: "faible",
-      description: "Trafic fluide avec quelques ralentissements",
-      time: "Il y a 15 min",
-      votes: 3,
-      reportedBy: "Ibrahima D."
-    },
-    {
-      id: '4',
-      location: "Marché Madina",
-      coordinates: { latitude: 9.5200, longitude: -13.7250 },
-      severity: "élevé",
-      description: "Zone très encombrée, jour de marché",
-      time: "Il y a 12 min",
-      votes: 18,
-      reportedBy: "Fatoumata B."
-    },
-    {
-      id: '5',
-      location: "Pont 8 Novembre",
-      coordinates: { latitude: 9.5050, longitude: -13.7100 },
-      severity: "modéré",
-      description: "Circulation lente aux heures de pointe",
-      time: "Il y a 20 min",
-      votes: 5,
-      reportedBy: "Alpha O."
-    }
-  ]
+  // Pas besoin d'appeler refetch manuellement car le hook useReports se charge déjà du chargement initial
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {
@@ -102,25 +128,6 @@ export default function Carte() {
       case "faible": return { bg: "bg-green-500", border: "border-green-500", text: "text-green-600", color: "#16A34A" }
       default: return { bg: "bg-gray-500", border: "border-gray-500", text: "text-gray-600", color: "#6B7280" }
     }
-  }
-
-  const handleAddReport = () => {
-    Alert.alert(
-      "Nouveau signalement",
-      "Voulez-vous signaler un problème de circulation à votre position actuelle ?",
-      [
-        {
-          text: "Annuler",
-          style: "cancel"
-        },
-        {
-          text: "Signaler",
-          onPress: () => {
-            Alert.alert("Succès !", "Votre signalement a été envoyé avec succès.")
-          }
-        }
-      ]
-    )
   }
 
   const confirmReport = (reportId: string) => {
@@ -496,19 +503,22 @@ export default function Carte() {
             <Text className="text-white text-2xl font-bold">Carte Trafic</Text>
             <Text className="text-blue-200 text-sm">Conakry en temps réel</Text>
           </View>
-          <TouchableOpacity
-            className="bg-white bg-opacity-20 p-3 rounded-full border border-white border-opacity-30"
-            style={{
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.2,
-              shadowRadius: 4,
-              elevation: 6
-            }}
-            onPress={handleAddReport}
-          >
-            <Plus color="white" size={24} strokeWidth={2.5} />
-          </TouchableOpacity>
+          <View className="flex-row space-x-3">
+            <TouchableOpacity
+              className="bg-white bg-opacity-20 p-3 rounded-full border border-white border-opacity-30"
+              style={{
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.2,
+                shadowRadius: 4,
+                elevation: 6
+              }}
+              onPress={refetch}
+              disabled={isLoading}
+            >
+              <Repeat2 color="blue" size={24} strokeWidth={2.5} />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -684,26 +694,6 @@ export default function Carte() {
             </View>
           </ScrollView>
         </Animated.View>
-      </View>
-
-      {/* Bouton d'action flottant - Nouveau signalement */}
-      <View className="absolute bottom-40 right-6">
-        <TouchableOpacity
-          className="bg-red-500 w-16 h-16 rounded-full shadow-2xl items-center justify-center border-4 border-white"
-          style={{ 
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.3,
-            shadowRadius: 8,
-            elevation: 12
-          }}
-          onPress={handleAddReport}
-        >
-          <View className="bg-red-400 w-8 h-8 rounded-full items-center justify-center mb-1">
-            <AlertTriangle color="white" size={28} strokeWidth={3} />
-          </View>
-          <Text className="text-white text-xs font-bold">ALERTE</Text>
-        </TouchableOpacity>
       </View>
     </View>
   )

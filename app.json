@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "projet1",
-    "slug": "projet1",
+    "name": "Speero Driver",
+    "slug": "speero-driver",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "projet1",
+    "scheme": "speero-driver",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {

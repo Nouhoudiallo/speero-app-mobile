@@ -4,7 +4,7 @@ import * as AuthSession from 'expo-auth-session';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 export const useWarmUpBrowser = () => {
   useEffect(() => {
     // Preloads the browser for Android devices to reduce authentication load time
@@ -26,9 +26,13 @@ export default function SignInScreen() {
   // Use the `useSSO()` hook to access the `startSSOFlow()` method
   const { startSSOFlow } = useSSO()
   const [isLoaded, setIsLoaded] = useState<boolean>(false)
+  const [isLoading, setIsLoading] = useState<boolean>(false)
 
   const onPress = useCallback(async () => {
+    if (isLoading) return; // Éviter les clics multiples
+    
     try {
+      setIsLoading(true);
       // Start the authentication process by calling `startSSOFlow()`
       const { createdSessionId, setActive, signIn, signUp } = await startSSOFlow({
         strategy: 'oauth_google',
@@ -62,22 +66,46 @@ export default function SignInScreen() {
     } catch (err) {
       // See https://clerk.com/docs/custom-flows/error-handling
       // for more info on error handling
-      console.error(JSON.stringify(err, null, 2))
+      console.error('Erreur de connexion:', JSON.stringify(err, null, 2))
+    } finally {
+      setIsLoading(false);
     }
-  }, [])
+  }, [isLoading])
 
   return (
-    <View className="flex-1 items-center justify-center">
-      <View style={{
-        display: 'flex',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-      }} className='p-4 bg-violet-400 rounded-xl'>
-        <AntDesign name='google' size={24} />
-      <Pressable onPress={onPress}>
-        <Text className='text-white font-bold'>Se connecter avec Google</Text>
-      </Pressable>
+    <View className="flex-1 items-center justify-center bg-gray-50 px-6">
+      <View className="bg-white rounded-2xl p-8 shadow-lg items-center w-full max-w-sm">
+        <Text className="text-gray-800 text-2xl font-bold mb-2">
+          Bienvenue sur Speero
+        </Text>
+        <Text className="text-gray-600 text-center mb-8 leading-6">
+          Connectez-vous pour signaler et voir les problèmes de circulation en temps réel
+        </Text>
+        
+        <Pressable 
+          onPress={onPress}
+          disabled={isLoading}
+          className={`${isLoading ? 'bg-blue-400' : 'bg-blue-600'} rounded-xl p-4 w-full flex-row items-center justify-center active:bg-blue-700`}
+          style={({ pressed }) => [
+            {
+              opacity: pressed || isLoading ? 0.8 : 1,
+              transform: [{ scale: pressed ? 0.98 : 1 }]
+            }
+          ]}
+        >
+          {isLoading ? (
+            <ActivityIndicator size="small" color="white" />
+          ) : (
+            <AntDesign name='google' size={24} color="white" />
+          )}
+          <Text className='text-white font-bold text-lg ml-3'>
+            {isLoading ? 'Connexion en cours...' : 'Se connecter avec Google'}
+          </Text>
+        </Pressable>
+        
+        <Text className="text-gray-500 text-sm text-center mt-6 leading-5">
+          En vous connectant, vous acceptez nos conditions d'utilisation et notre politique de confidentialité
+        </Text>
       </View>
     </View>
   )
