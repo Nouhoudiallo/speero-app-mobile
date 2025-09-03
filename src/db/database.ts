@@ -36,9 +36,17 @@ export const initializeDatabase = async (): Promise<void> => {
         country TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-        last_login_at TEXT
+        last_login_at TEXT,
+        last_sync_at TEXT
       )
     `);
+
+    // Migration : Ajouter la colonne last_sync_at si elle n'existe pas
+    try {
+      database.execSync(`ALTER TABLE users ADD COLUMN last_sync_at TEXT`);
+    } catch (error) {
+      // La colonne existe déjà ou autre erreur, on continue
+    }
 
     // Table des signalements - on supprime l'ancienne version s'il y a des problèmes
     try {
@@ -71,10 +79,30 @@ export const initializeDatabase = async (): Promise<void> => {
         admin_note TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        cloud_id TEXT,
+        synced_at TEXT,
+        needs_sync INTEGER NOT NULL DEFAULT 1,
         FOREIGN KEY(user_id) REFERENCES users(id),
         FOREIGN KEY(category_id) REFERENCES report_categories(id)
       )
     `);
+
+    // Migration : Ajouter les colonnes de synchronisation si elles n'existent pas
+    try {
+      database.execSync(`ALTER TABLE reports ADD COLUMN cloud_id TEXT`);
+    } catch (error) {
+      // La colonne existe déjà
+    }
+    try {
+      database.execSync(`ALTER TABLE reports ADD COLUMN synced_at TEXT`);
+    } catch (error) {
+      // La colonne existe déjà
+    }
+    try {
+      database.execSync(`ALTER TABLE reports ADD COLUMN needs_sync INTEGER DEFAULT 1`);
+    } catch (error) {
+      // La colonne existe déjà
+    }
 
     // Table des actions utilisateur
     database.execSync(`
@@ -146,6 +174,22 @@ export const initializeDatabase = async (): Promise<void> => {
     } catch (error) {
       // La colonne existe déjà ou autre erreur, on continue
     }
+
+    // Table des confirmations de signalements
+    database.execSync(`
+      CREATE TABLE IF NOT EXISTS report_confirmations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        report_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        confirmed_at TEXT NOT NULL DEFAULT (datetime('now')),
+        device_id TEXT,
+        platform TEXT,
+        synced_to_cloud INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(report_id, user_id),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+      )
+    `);
 
     // Insérer les données par défaut
     await insertDefaultData();
@@ -281,6 +325,17 @@ export interface ReportCategory {
   icon: string;
   color: string;
   isActive: boolean;
+}
+
+export interface ReportConfirmation {
+  id: number;
+  reportId: string;
+  userId: string;
+  confirmedAt: string;
+  deviceId?: string;
+  platform?: string;
+  syncedToCloud: boolean;
+  createdAt: string;
 }
 
 // Export de la fonction pour obtenir la base de données

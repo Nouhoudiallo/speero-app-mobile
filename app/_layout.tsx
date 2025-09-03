@@ -3,6 +3,7 @@ import { tokenCache } from "@clerk/clerk-expo/token-cache";
 import { Stack } from "expo-router";
 import { Text, View } from "react-native";
 import "../global.css";
+import SyncOverlay from "../src/components/SyncOverlay";
 import "../src/config/reanimated";
 import { useDatabaseInit } from "../src/hooks/useDatabaseInit";
 
@@ -35,9 +36,14 @@ function AppContent() {
   }
 
   return (
-    <Stack>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-    </Stack>
+    <View className="flex-1">
+      <Stack>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      </Stack>
+      
+      {/* Overlay de synchronisation - s'affiche seulement pendant la sync */}
+      <SyncOverlay showOnlyDuringSync={true} />
+    </View>
   );
 }
 

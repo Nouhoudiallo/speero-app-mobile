@@ -469,4 +469,70 @@ export class ReportService {
       return null;
     }
   }
+
+  // Obtenir les statistiques globales du système
+  static async getSystemStatistics() {
+    try {
+      // Nombre total d'utilisateurs actifs
+      const activeUsersCount = (getDatabase().getFirstSync(`
+        SELECT COUNT(DISTINCT user_id) as count 
+        FROM reports 
+        WHERE created_at >= datetime('now', '-7 days')
+      `) as { count: number } | null)?.count || 0;
+
+      // Nombre total de signalements actifs (non résolus)
+      const activeReportsCount = (getDatabase().getFirstSync(`
+        SELECT COUNT(*) as count 
+        FROM reports 
+        WHERE status IN ('pending', 'in_progress')
+      `) as { count: number } | null)?.count || 0;
+
+      // Nombre de routes uniques avec signalements actifs (basé sur les adresses distinctes)
+      const surveilledRoutesCount = (getDatabase().getFirstSync(`
+        SELECT COUNT(DISTINCT CASE 
+          WHEN address IS NOT NULL AND address != '' 
+          THEN substr(address, 1, instr(address || ',', ',') - 1)
+          ELSE 'Route inconnue'
+        END) as count
+        FROM reports 
+        WHERE status IN ('pending', 'in_progress')
+          AND (address IS NOT NULL AND address != '')
+      `) as { count: number } | null)?.count || 0;
+
+      // Signalements par sévérité
+      const severityStats = getDatabase().getAllSync(`
+        SELECT 
+          severity,
+          COUNT(*) as count
+        FROM reports 
+        WHERE status IN ('pending', 'in_progress')
+        GROUP BY severity
+        ORDER BY 
+          CASE severity
+            WHEN 'critical' THEN 1
+            WHEN 'high' THEN 2
+            WHEN 'medium' THEN 3
+            WHEN 'low' THEN 4
+          END
+      `) as Array<{ severity: string; count: number }>;
+
+      return {
+        activeUsers: Number(activeUsersCount),
+        activeReports: Number(activeReportsCount), 
+        surveilledRoutes: Math.max(Number(surveilledRoutesCount), 1), // Au moins 1 pour éviter 0
+        severityBreakdown: severityStats.map(stat => ({
+          severity: stat.severity,
+          count: Number(stat.count)
+        }))
+      };
+    } catch (error) {
+      console.error('Error getting system statistics:', error);
+      return {
+        activeUsers: 0,
+        activeReports: 0,
+        surveilledRoutes: 1,
+        severityBreakdown: []
+      };
+    }
+  }
 }

@@ -1,9 +1,9 @@
-import { Picker } from '@react-native-picker/picker';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useCreateReport, useReportCategories } from '../hooks/useReportsNew';
+import { CrossPlatformPicker } from './CrossPlatformPicker';
 import { InlineMapSelector } from './InlineMapSelector';
 import Button from './UI/Button';
 import Card from './UI/Card';
@@ -227,22 +227,19 @@ export const CreateReportForm: React.FC<CreateReportFormProps> = ({
           <Text className="text-sm font-medium text-gray-700 mb-2">
             Type de problème *
           </Text>
-          <View className="border border-gray-200 rounded-lg bg-white">
-            <Picker
-              selectedValue={formData.categoryId}
-              onValueChange={(value) => setFormData(prev => ({ ...prev, categoryId: value }))}
-              style={{ height: 50 }}
-            >
-              <Picker.Item label="Sélectionnez le type de problème" value={0} />
-              {categories.map(category => (
-                <Picker.Item
-                  key={category.id}
-                  label={`${category.icon} ${category.name}`}
-                  value={category.id}
-                />
-              ))}
-            </Picker>
-          </View>
+          <CrossPlatformPicker
+            selectedValue={formData.categoryId}
+            onValueChange={(value) => setFormData(prev => ({ ...prev, categoryId: value }))}
+            placeholder="Sélectionnez le type de problème"
+            options={[
+              { label: "Sélectionnez le type de problème", value: 0 },
+              ...categories.map(category => ({
+                label: `${category.icon} ${category.name}`,
+                value: category.id,
+                icon: category.icon
+              }))
+            ]}
+          />
         </View>
 
         {/* Titre */}
@@ -287,18 +284,17 @@ export const CreateReportForm: React.FC<CreateReportFormProps> = ({
           <Text className="text-sm font-medium text-gray-700 mb-2">
             Impact sur la circulation
           </Text>
-          <View className="border border-gray-200 rounded-lg bg-white">
-            <Picker
-              selectedValue={formData.severity}
-              onValueChange={(value) => setFormData(prev => ({ ...prev, severity: value }))}
-              style={{ height: 50 }}
-            >
-              <Picker.Item label="🟢 Faible - Trafic fluide avec quelques ralentissements" value="low" />
-              <Picker.Item label="🟡 Modéré - Circulation ralentie" value="medium" />
-              <Picker.Item label="🟠 Important - Embouteillages" value="high" />
-              <Picker.Item label="🔴 Critique - Route bloquée ou très dangereux" value="critical" />
-            </Picker>
-          </View>
+          <CrossPlatformPicker
+            selectedValue={formData.severity}
+            onValueChange={(value) => setFormData(prev => ({ ...prev, severity: value }))}
+            placeholder="Sélectionnez l'impact"
+            options={[
+              { label: "🟢 Faible - Trafic fluide avec quelques ralentissements", value: "low" },
+              { label: "🟡 Modéré - Circulation ralentie", value: "medium" },
+              { label: "🟠 Important - Embouteillages", value: "high" },
+              { label: "🔴 Critique - Route bloquée ou très dangereux", value: "critical" }
+            ]}
+          />
         </View>
 
         {/* Localisation */}

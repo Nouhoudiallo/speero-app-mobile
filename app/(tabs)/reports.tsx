@@ -7,6 +7,7 @@ import Card from '../../src/components/UI/Card';
 import { useCreateReport, useUserReports } from '../../src/hooks/useReportsNew';
 import { useUserSync } from '../../src/hooks/useUserSyncNew';
 import { formatDate } from '../../src/utils/dateUtils';
+import { getSafeAreaStyle } from '../../src/utils/platformUtils';
 
 export default function Reports() {
   const router = useRouter();
@@ -72,7 +73,7 @@ export default function Reports() {
 
   if (showCreateForm) {
     return (
-      <SafeAreaView className="flex-1 bg-gray-50">
+      <SafeAreaView className="flex-1 bg-gray-50" style={getSafeAreaStyle()}>
         <View className="bg-blue-600 px-6 pt-8 pb-6">
           <View className="flex-row items-center mb-4">
             <TouchableOpacity
@@ -98,7 +99,7 @@ export default function Reports() {
 
   if (!isAuthenticated) {
     return (
-      <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center px-6">
+      <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center px-6" style={getSafeAreaStyle()}>
         <View className="bg-white rounded-2xl p-8 shadow-lg items-center w-full">
           <Ionicons name="warning-outline" size={80} color="#9CA3AF" />
           <Text className="text-gray-800 text-2xl font-bold mb-2 mt-4">
@@ -113,7 +114,7 @@ export default function Reports() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50">
+    <SafeAreaView className="flex-1 bg-gray-50" style={getSafeAreaStyle()}>
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Header simplifié */}
         <View className="bg-blue-600 px-6 pt-8 pb-6">

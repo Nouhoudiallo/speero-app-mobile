@@ -4,7 +4,8 @@ import { Link, useRouter } from 'expo-router'
 import { AlertTriangle, Clock, MapPin, TrendingUp, Users } from 'lucide-react-native'
 import { useMemo } from 'react'
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native'
-import { useReports } from '../../src/hooks/useReportsNew'
+import { useReports, useSystemStatistics } from '../../src/hooks/useReportsNew'
+import { useSyncListener } from '../../src/hooks/useSyncListener'
 import { formatRelativeTime } from '../../src/utils/dateUtils'
 
 export default function Page() {
@@ -18,7 +19,16 @@ export default function Page() {
   }), []);
 
   // Charger les vrais signalements depuis la base de données
-  const { reports: dbReports, isLoading } = useReports(reportsOptions);
+  const { reports: dbReports, isLoading, refetch } = useReports(reportsOptions);
+  
+  // Statistiques système en temps réel
+  const { systemStats } = useSystemStatistics();
+
+  // Écouter les événements de synchronisation pour rafraîchir les données
+  useSyncListener(() => {
+    console.log('🔄 Refreshing reports after sync...');
+    refetch();
+  });
 
   // Mapper la sévérité de la DB vers l'affichage français
   const mapSeverityToFrench = (severity: string): string => {
@@ -52,24 +62,19 @@ export default function Page() {
     });
   }, [dbReports]);
 
-  // Statistiques dynamiques basées sur les vraies données
+  // Statistiques dynamiques basées sur les vraies données système
   const trafficStats = useMemo(() => [
     { 
       label: "Signalements actifs", 
-      value: dbReports?.length?.toString() || "0", 
+      value: systemStats?.activeReports?.toString() || "0", 
       icon: "warning" 
     },
     { 
-      label: "Utilisateurs connectés", 
-      value: "156", // À remplacer par de vraies données utilisateur
-      icon: "people" 
-    },
-    { 
       label: "Routes surveillées", 
-      value: "12", // À remplacer par de vraies données de routes
+      value: systemStats?.surveilledRoutes?.toString() || "0", 
       icon: "map" 
     },
-  ], [dbReports]);
+  ], [systemStats]);
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {
@@ -139,6 +144,8 @@ export default function Page() {
 
       {/* Actions rapides redessinées */}
       <View className="px-6 -mt-6">
+
+
         <View className="bg-white rounded-2xl p-6 shadow-xl mb-6">
           <View className="flex-row items-center mb-4">
             <TrendingUp color="#3B82F6" size={24} />

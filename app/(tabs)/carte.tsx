@@ -5,7 +5,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert, Animated, Dimensions, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { useReports } from '../../src/hooks/useReportsNew'
+import { ReportConfirmationService } from '../../src/services/reportConfirmationService'
 import { formatRelativeTime } from '../../src/utils/dateUtils'
+import { getWebViewProps } from '../../src/utils/platformUtils'
 
 interface TrafficReport {
   id: string
@@ -45,6 +47,9 @@ export default function Carte() {
     return dbReports
       .filter(report => report.latitude && report.longitude) // Maintenant on filtre car on a de vraies coordonnées
       .map((report, index) => {
+        // Obtenir le nombre réel de confirmations pour ce signalement
+        const confirmationCount = ReportConfirmationService.getConfirmationCount(report.id.toString());
+        
         const trafficReport = {
           id: report.id.toString(),
           location: report.description || report.title || 'Signalement de traffic', // Utiliser la description comme titre principal
@@ -52,14 +57,14 @@ export default function Carte() {
           description: report.description,
           time: formatRelativeTime(report.createdAt || report.created_at || ''),
           reportedBy: report.user ? `${report.user.firstName || 'Utilisateur'} ${(report.user.lastName || '').charAt(0)}.` : 'Utilisateur',
-          votes: Math.floor(Math.random() * 20) + 1, // Simulé pour l'instant
+          votes: confirmationCount, // Utiliser le vrai nombre de confirmations
           coordinates: {
             latitude: report.latitude,
             longitude: report.longitude
           }
         };
         
-        console.log(`Report ${report.id}: ${report.title} at [${report.latitude}, ${report.longitude}] - Date: ${report.createdAt || report.created_at}`);
+        console.log(`Report ${report.id}: ${report.title} at [${report.latitude}, ${report.longitude}] - Confirmations: ${confirmationCount}`);
         
         return trafficReport;
       });
@@ -105,17 +110,43 @@ export default function Carte() {
   // Toujours inclure les vrais signalements, et ajouter les simulés seulement s'il n'y en a pas
   const trafficReports = [...realTrafficReports, ...(realTrafficReports.length === 0 ? simulatedReports : [])];
 
-  // Demander la permission de géolocalisation
+  // Demander la permission de géolocalisation et centrer la carte
   useEffect(() => {
     (async () => {
       let { status } = await Location.requestForegroundPermissionsAsync()
       if (status !== 'granted') {
-        Alert.alert('Permission refusée', 'Nous avons besoin de votre localisation pour afficher la carte.')
+        Alert.alert(
+          'Permission requise',
+          'Nous avons besoin de votre localisation pour centrer la carte sur votre position actuelle.',
+          [
+            {
+              text: 'Paramètres',
+              onPress: () => Location.requestForegroundPermissionsAsync()
+            },
+            {
+              text: 'Continuer sans',
+              style: 'cancel'
+            }
+          ]
+        )
         return
       }
 
-      let currentLocation = await Location.getCurrentPositionAsync({})
-      setLocation(currentLocation)
+      try {
+        // Obtenir la position avec une précision élevée
+        let currentLocation = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High
+        })
+        setLocation(currentLocation)
+        console.log('Position utilisateur obtenue:', currentLocation.coords.latitude, currentLocation.coords.longitude)
+      } catch (error) {
+        console.error('Erreur géolocalisation:', error)
+        Alert.alert(
+          'Localisation indisponible',
+          'Impossible d\'obtenir votre position. La carte sera centrée sur Conakry.',
+          [{ text: 'OK' }]
+        )
+      }
     })()
   }, [])
 
@@ -130,7 +161,28 @@ export default function Carte() {
     }
   }
 
-  const confirmReport = (reportId: string) => {
+  const confirmReport = async (reportId: string) => {
+    if (!user?.id) {
+      Alert.alert(
+        "Connexion requise",
+        "Vous devez être connecté pour confirmer un signalement.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
+
+    // Vérifier si l'utilisateur a déjà confirmé ce signalement
+    const hasConfirmed = ReportConfirmationService.hasUserConfirmed(reportId, user.id);
+    
+    if (hasConfirmed) {
+      Alert.alert(
+        "Déjà confirmé",
+        "Vous avez déjà confirmé ce signalement.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
+
     Alert.alert(
       "Confirmer le signalement",
       "Confirmez-vous ce problème de circulation ?",
@@ -140,14 +192,41 @@ export default function Carte() {
           style: "cancel"
         },
         {
-          text: "Oui",
-          onPress: () => {
-            Alert.alert("Merci !", "Votre confirmation a été prise en compte.")
+          text: "Oui, confirmer",
+          onPress: async () => {
+            try {
+              const success = await ReportConfirmationService.confirmReport(reportId, user.id);
+              
+              if (success) {
+                Alert.alert(
+                  "Merci !",
+                  "Votre confirmation a été enregistrée et aide la communauté.",
+                  [{ text: "OK" }]
+                );
+                
+                // Fermer le popup et actualiser les données
+                setSelectedReport(null);
+                refetch();
+              } else {
+                Alert.alert(
+                  "Erreur",
+                  "Impossible d'enregistrer votre confirmation. Réessayez plus tard.",
+                  [{ text: "OK" }]
+                );
+              }
+            } catch (error) {
+              console.error('Erreur lors de la confirmation:', error);
+              Alert.alert(
+                "Erreur",
+                "Une erreur s'est produite. Vérifiez votre connexion et réessayez.",
+                [{ text: "OK" }]
+              );
+            }
           }
         }
       ]
-    )
-  }
+    );
+  };
 
   const toggleBottomSheet = () => {
     const toValue = isBottomSheetExpanded ? 120 : screenHeight * 0.6
@@ -299,12 +378,20 @@ export default function Carte() {
         let currentRotation = 0;
         let map, mapContainer;
         
-        // Initialiser la carte centrée sur Conakry
+        // Initialiser la carte centrée sur la position utilisateur ou Conakry par défaut
+        ${location ? `
+        map = L.map('map', {
+          center: [${location.coords.latitude}, ${location.coords.longitude}],
+          zoom: 16,
+          zoomControl: false
+        });
+        ` : `
         map = L.map('map', {
           center: [9.5085, -13.7122],
           zoom: 13,
-          zoomControl: false // On va le replacer
+          zoomControl: false
         });
+        `}
         
         mapContainer = map.getContainer();
         
@@ -480,14 +567,23 @@ export default function Carte() {
         // Initialiser la boussole
         updateCompass();
         
-        // Message d'instruction pour les gestes
+        // Message d'instruction pour les gestes et géolocalisation
         setTimeout(() => {
+          ${location ? `
           const instructionPopup = L.popup()
-            .setLatLng([9.5085, -13.7122])
-            .setContent('<div style="font-family: system-ui; text-align: center; padding: 5px;"><strong>💡 Astuce</strong><br>Utilisez deux doigts pour faire pivoter la carte<br>ou utilisez les boutons ↶↷</div>')
+            .setLatLng([${location.coords.latitude}, ${location.coords.longitude}])
+            .setContent('<div style="font-family: system-ui; text-align: center; padding: 5px;"><strong>� Vous êtes ici</strong><br>La carte a été centrée sur votre position<br><br><strong>�💡 Astuce</strong><br>Utilisez deux doigts pour faire pivoter la carte</div>')
             .openOn(map);
             
-          setTimeout(() => map.closePopup(instructionPopup), 3000);
+          setTimeout(() => map.closePopup(instructionPopup), 4000);
+          ` : `
+          const instructionPopup = L.popup()
+            .setLatLng([9.5085, -13.7122])
+            .setContent('<div style="font-family: system-ui; text-align: center; padding: 5px;"><strong>🗺️ Conakry</strong><br>Activez la géolocalisation pour centrer sur votre position<br><br><strong>💡 Astuce</strong><br>Utilisez deux doigts pour faire pivoter la carte</div>')
+            .openOn(map);
+            
+          setTimeout(() => map.closePopup(instructionPopup), 4000);
+          `}
         }, 1000);
       </script>
     </body>
@@ -527,8 +623,11 @@ export default function Carte() {
         <WebView
           source={{ html: mapHTML }}
           style={{ flex: 1 }}
-          javaScriptEnabled={true}
-          domStorageEnabled={true}
+          {...getWebViewProps()}
+          onError={(syntheticEvent) => {
+            const { nativeEvent } = syntheticEvent;
+            console.error('WebView error: ', nativeEvent);
+          }}
         />
 
         {/* Popup détails du signalement sélectionné */}
@@ -578,11 +677,32 @@ export default function Carte() {
                 
                 <View className="flex-row space-x-3">
                   <TouchableOpacity
-                    className="flex-1 bg-green-500 py-3 px-4 rounded-xl flex-row items-center justify-center"
+                    className={`flex-1 py-3 px-4 rounded-xl flex-row items-center justify-center ${
+                      user?.id && ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id)
+                        ? 'bg-gray-100'
+                        : 'bg-green-500'
+                    }`}
                     onPress={() => confirmReport(selectedReport.id)}
+                    disabled={user?.id ? ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id) : false}
                   >
-                    <Users color="white" size={16} />
-                    <Text className="text-white font-semibold ml-2">Confirmer</Text>
+                    <Users 
+                      color={
+                        user?.id && ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id)
+                          ? '#9CA3AF'
+                          : 'white'
+                      } 
+                      size={16} 
+                    />
+                    <Text className={`font-semibold ml-2 ${
+                      user?.id && ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id)
+                        ? 'text-gray-500'
+                        : 'text-white'
+                    }`}>
+                      {user?.id && ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id)
+                        ? 'Déjà confirmé'
+                        : 'Confirmer'
+                      }
+                    </Text>
                   </TouchableOpacity>
                   
                   <TouchableOpacity

@@ -8,6 +8,7 @@ import { UserStatsCard } from "../../src/components/UserStatsCard";
 import type { Badge } from "../../src/db/database";
 import { useUserStats, useUserSync } from "../../src/hooks/useUserSyncNew";
 import { UserService } from "../../src/services/userServiceNew";
+import { getSafeAreaStyle } from "../../src/utils/platformUtils";
 
 export default function Profile() {
   const { signOut } = useAuth();
@@ -60,7 +61,7 @@ export default function Profile() {
   ];
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50">
+    <SafeAreaView className="flex-1 bg-gray-50" style={getSafeAreaStyle()}>
       {isSignedIn ? (
         <ScrollView showsVerticalScrollIndicator={false}>
           {/* Header avec gradient */}
@@ -162,6 +163,11 @@ export default function Profile() {
               <UserStatsCard userStats={userStats} />
             </View>
           )}
+
+          {/* Indicateur de synchronisation détaillé */}
+          <View className="px-6 mb-6">
+
+          </View>
 
           {/* Badges */}
           {userStats && allBadges.length > 0 && (

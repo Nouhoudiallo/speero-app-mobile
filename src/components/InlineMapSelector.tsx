@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { getWebViewProps } from '../utils/platformUtils';
 
 interface InlineMapSelectorProps {
   onLocationSelected: (location: { latitude: number; longitude: number; address?: string }) => void;
@@ -14,8 +15,12 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
   selectedLocation
 }) => {
   const [currentSelectedLocation, setCurrentSelectedLocation] = useState<{ latitude: number; longitude: number; address?: string } | null>(selectedLocation || null);
-
-  // HTML pour la carte intégrée
+  
+  // Configuration spécifique à la plateforme
+  const isIOS = Platform.OS === 'ios';
+  const mapHeight = isIOS ? 320 : 300; // Plus de hauteur sur iOS pour compenser les gestes
+  
+  // HTML pour la carte intégrée avec optimisations cross-platform
   const mapHTML = `
     <!DOCTYPE html>
     <html>
@@ -38,29 +43,29 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
         html, body {
           height: 100%;
           width: 100%;
-          font-family: system-ui, -apple-system, sans-serif;
+          font-family: ${isIOS ? 'system-ui, -apple-system' : 'system-ui, Roboto'}, sans-serif;
           overflow: hidden;
           touch-action: none;
           -webkit-overflow-scrolling: touch;
         }
         #map { 
-          height: 300px;
+          height: ${mapHeight}px;
           width: 100%;
-          touch-action: none;
+          touch-action: ${isIOS ? 'manipulation' : 'none'};
           -webkit-touch-callout: none;
           -webkit-user-select: none;
           position: relative;
         }
         .leaflet-container {
-          height: 300px !important;
+          height: ${mapHeight}px !important;
           border-radius: 8px;
-          touch-action: none !important;
+          touch-action: ${isIOS ? 'manipulation' : 'none'} !important;
           -webkit-touch-callout: none !important;
           -webkit-user-select: none !important;
         }
         .leaflet-container canvas,
         .leaflet-container svg {
-          touch-action: none !important;
+          touch-action: ${isIOS ? 'manipulation' : 'none'} !important;
         }
         .info-bar {
           position: absolute;
@@ -68,73 +73,73 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
           left: 10px;
           right: 10px;
           background: rgba(255, 255, 255, 0.95);
-          border-radius: 8px;
-          padding: 8px 12px;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+          border-radius: ${isIOS ? '12px' : '8px'};
+          padding: ${isIOS ? '12px 16px' : '8px 12px'};
+          box-shadow: ${isIOS ? '0 4px 20px rgba(0,0,0,0.15)' : '0 2px 8px rgba(0,0,0,0.15)'};
           z-index: 1000;
           backdrop-filter: blur(10px);
           pointer-events: none;
         }
         .coordinates {
           color: #374151;
-          font-size: 11px;
+          font-size: ${isIOS ? '12px' : '11px'};
           font-family: monospace;
           text-align: center;
           line-height: 1.2;
         }
         .leaflet-control-zoom {
           border: none !important;
-          border-radius: 8px !important;
-          box-shadow: 0 2px 10px rgba(0,0,0,0.15) !important;
+          border-radius: ${isIOS ? '12px' : '8px'} !important;
+          box-shadow: ${isIOS ? '0 4px 20px rgba(0,0,0,0.15)' : '0 2px 10px rgba(0,0,0,0.15)'} !important;
           background: rgba(255, 255, 255, 0.95) !important;
         }
         .leaflet-control-zoom a {
           background: transparent !important;
           border: none !important;
-          border-radius: 6px !important;
-          margin: 2px !important;
-          width: 40px !important;
-          height: 40px !important;
-          line-height: 38px !important;
-          font-size: 20px !important;
+          border-radius: ${isIOS ? '10px' : '6px'} !important;
+          margin: ${isIOS ? '4px' : '2px'} !important;
+          width: ${isIOS ? '44px' : '40px'} !important;
+          height: ${isIOS ? '44px' : '40px'} !important;
+          line-height: ${isIOS ? '42px' : '38px'} !important;
+          font-size: ${isIOS ? '22px' : '20px'} !important;
           font-weight: bold !important;
           color: #6B7280 !important;
-          transition: all 0.2s ease !important;
+          transition: all ${isIOS ? '0.3s ease' : '0.2s ease'} !important;
           touch-action: manipulation !important;
+          -webkit-tap-highlight-color: transparent !important;
         }
-        .leaflet-control-zoom a:hover {
-          background: rgba(139, 92, 246, 0.1) !important;
-          color: #8B5CF6 !important;
-        }
+        .leaflet-control-zoom a:hover,
         .leaflet-control-zoom a:active {
-          background: rgba(139, 92, 246, 0.2) !important;
-          transform: scale(0.95) !important;
+          background: rgba(139, 92, 246, ${isIOS ? '0.15' : '0.1'}) !important;
+          color: #8B5CF6 !important;
+          transform: scale(${isIOS ? '1.1' : '1.05'}) !important;
         }
         .leaflet-control-layers {
-          border-radius: 8px !important;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.15) !important;
+          border-radius: ${isIOS ? '12px' : '8px'} !important;
+          box-shadow: ${isIOS ? '0 4px 20px rgba(0,0,0,0.15)' : '0 2px 8px rgba(0,0,0,0.15)'} !important;
           background: rgba(255, 255, 255, 0.95) !important;
           backdrop-filter: blur(10px) !important;
           border: none !important;
-          font-size: 13px !important;
+          font-size: ${isIOS ? '14px' : '13px'} !important;
         }
         .leaflet-control-layers-toggle {
           background: rgba(255, 255, 255, 0.95) !important;
-          border-radius: 6px !important;
-          width: 36px !important;
-          height: 36px !important;
+          border-radius: ${isIOS ? '8px' : '6px'} !important;
+          width: ${isIOS ? '40px' : '36px'} !important;
+          height: ${isIOS ? '40px' : '36px'} !important;
         }
         .leaflet-control-layers-list {
-          padding: 8px !important;
+          padding: ${isIOS ? '12px' : '8px'} !important;
         }
         .leaflet-control-layers label {
-          margin: 4px 0 !important;
+          margin: ${isIOS ? '6px 0' : '4px 0'} !important;
           font-weight: 500 !important;
           display: flex !important;
           align-items: center !important;
         }
         .leaflet-control-layers input[type="radio"] {
-          margin-right: 8px !important;
+          margin-right: ${isIOS ? '10px' : '8px'} !important;
+          transform: scale(${isIOS ? '1.2' : '1'});
         }
         .map-controls {
           position: absolute;
@@ -143,53 +148,67 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
           z-index: 1000;
           display: flex;
           flex-direction: column;
-          gap: 8px;
+          gap: ${isIOS ? '10px' : '8px'};
         }
         .control-button {
           background: rgba(255, 255, 255, 0.95);
           border: none;
-          border-radius: 8px;
-          width: 44px;
-          height: 44px;
+          border-radius: ${isIOS ? '12px' : '8px'};
+          width: ${isIOS ? '48px' : '44px'};
+          height: ${isIOS ? '48px' : '44px'};
           display: flex;
           align-items: center;
           justify-content: center;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+          box-shadow: ${isIOS ? '0 4px 20px rgba(0,0,0,0.15)' : '0 2px 8px rgba(0,0,0,0.15)'};
           cursor: pointer;
-          font-size: 18px;
-          transition: all 0.2s ease;
+          font-size: ${isIOS ? '20px' : '18px'};
+          transition: all ${isIOS ? '0.3s ease' : '0.2s ease'};
           backdrop-filter: blur(10px);
           touch-action: manipulation;
           -webkit-tap-highlight-color: transparent;
         }
-        .control-button:hover {
-          background: rgba(139, 92, 246, 0.1);
-          transform: scale(1.05);
-        }
+        .control-button:hover,
         .control-button:active {
-          transform: scale(0.95);
-          background: rgba(139, 92, 246, 0.2);
+          background: rgba(139, 92, 246, ${isIOS ? '0.15' : '0.1'});
+          transform: scale(${isIOS ? '1.1' : '1.05'});
         }
         .leaflet-popup {
-          font-family: system-ui, -apple-system, sans-serif;
+          font-family: ${isIOS ? 'system-ui, -apple-system' : 'system-ui, Roboto'}, sans-serif;
         }
         .leaflet-popup-content-wrapper {
-          border-radius: 8px !important;
+          border-radius: ${isIOS ? '12px' : '8px'} !important;
+          padding: ${isIOS ? '8px' : '6px'} !important;
         }
         .selection-pulse {
           animation: pulse 2s infinite;
         }
         @keyframes pulse {
           0% { transform: scale(1); opacity: 1; }
-          50% { transform: scale(1.2); opacity: 0.7; }
+          50% { transform: scale(${isIOS ? '1.3' : '1.2'}); opacity: 0.7; }
           100% { transform: scale(1); opacity: 1; }
         }
+        
+        /* Optimisations spécifiques iOS */
+        ${isIOS ? `
+          .leaflet-container {
+            -webkit-transform: translate3d(0,0,0);
+            transform: translate3d(0,0,0);
+          }
+          .leaflet-marker-icon {
+            -webkit-transform: translate3d(0,0,0);
+            transform: translate3d(0,0,0);
+          }
+          .leaflet-popup {
+            -webkit-transform: translate3d(0,0,0);
+            transform: translate3d(0,0,0);
+          }
+        ` : ''}
       </style>
     </head>
     <body>
       <div id="map"></div>
       <div class="info-bar">
-        <div class="coordinates" id="coordinates">📍 Glissez pour déplacer, touchez pour sélectionner</div>
+        <div class="coordinates" id="coordinates">📍 ${isIOS ? 'Touchez et maintenez' : 'Glissez'} pour déplacer, ${isIOS ? 'tapotez' : 'touchez'} pour sélectionner</div>
       </div>
       
       <div class="map-controls">
@@ -210,16 +229,16 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
         
         function initializeMap() {
           try {
-            // Initialiser la carte avec configuration optimisée pour mobile
-            map = L.map('map', {
+            // Configuration de la carte avec des paramètres optimisés selon la plateforme
+            const mapConfig = {
               center: [${initialLocation.latitude}, ${initialLocation.longitude}],
               zoom: 15,
               zoomControl: false,
               maxZoom: 19,
               minZoom: 10,
-              zoomSnap: 0.25,
-              zoomDelta: 0.5,
-              wheelPxPerZoomLevel: 60,
+              zoomSnap: ${isIOS ? '0.5' : '0.25'},
+              zoomDelta: ${isIOS ? '1' : '0.5'},
+              wheelPxPerZoomLevel: ${isIOS ? '80' : '60'},
               touchZoom: true,
               doubleClickZoom: true,
               scrollWheelZoom: 'center',
@@ -227,42 +246,41 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
               keyboard: false,
               dragging: true,
               tap: true,
-              tapTolerance: 20,
+              tapTolerance: ${isIOS ? '30' : '20'},
               zoomAnimation: true,
               fadeAnimation: true,
               markerZoomAnimation: true,
               inertia: true,
-              inertiaDeceleration: 3000,
-              inertiaMaxSpeed: 1500,
+              inertiaDeceleration: ${isIOS ? '2000' : '3000'},
+              inertiaMaxSpeed: ${isIOS ? '1000' : '1500'},
               worldCopyJump: false
-            });
+            };
             
-            // Ajouter les couches de tuiles avec vue satellite par défaut
-            const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-              attribution: '© OpenStreetMap',
+            map = L.map('map', mapConfig);
+            
+            // Configuration des couches avec détection de retina pour iOS
+            const tileConfig = {
               maxZoom: 19,
               tileSize: 256,
               zoomOffset: 0,
-              detectRetina: true,
+              detectRetina: ${isIOS ? 'true' : 'false'},
               crossOrigin: true
+            };
+            
+            // Ajouter les couches de tuiles
+            const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              attribution: '© OpenStreetMap',
+              ...tileConfig
             });
             
             const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
               attribution: '© Esri, DigitalGlobe, GeoEye, Earthstar, CNES/Airbus, USDA, USGS, AeroGRID, IGN',
-              maxZoom: 19,
-              tileSize: 256,
-              zoomOffset: 0,
-              detectRetina: true,
-              crossOrigin: true
+              ...tileConfig
             });
             
             const hybridLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
               attribution: '',
-              maxZoom: 19,
-              tileSize: 256,
-              zoomOffset: 0,
-              detectRetina: true,
-              crossOrigin: true,
+              ...tileConfig,
               opacity: 0.8
             });
             
@@ -278,32 +296,32 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
             
             L.control.layers(baseLayers, null, {
               position: 'topleft',
-              collapsed: false
+              collapsed: ${isIOS ? 'true' : 'false'}
             }).addTo(map);
             
             // Contrôles de zoom repositionnés
             L.control.zoom({
               position: 'bottomright',
-              zoomInTitle: 'Zoomer (+)',
-              zoomOutTitle: 'Dézoomer (-)'
+              zoomInTitle: ${isIOS ? "'Zoomer'":'\'Zoomer (+)\''},
+              zoomOutTitle: ${isIOS ? "'Dézoomer'":'\'Dézoomer (-)\''}
             }).addTo(map);
             
-            // Redimensionner avec délai plus long
+            // Délai d'initialisation adapté à la plateforme
             setTimeout(() => {
               map.invalidateSize(true);
-            }, 300);
+            }, ${isIOS ? '500' : '300'});
             
-            // Marqueur de position de référence
+            // Marqueur de position de référence avec style adapté
             userLocationMarker = L.circleMarker([${initialLocation.latitude}, ${initialLocation.longitude}], {
               color: '#3B82F6',
               fillColor: '#93C5FD',
               fillOpacity: 0.8,
-              radius: 8,
-              weight: 3
+              radius: ${isIOS ? '10' : '8'},
+              weight: ${isIOS ? '4' : '3'}
             }).addTo(map);
             
             userLocationMarker.bindPopup('📍 Votre position actuelle', {
-              offset: [0, -10],
+              offset: [0, ${isIOS ? '-15' : '-10'}],
               closeButton: false
             });
             
@@ -312,18 +330,20 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
               showSelectedLocation(selectedLocation.latitude, selectedLocation.longitude);
             }
             
-            // Événements de carte améliorés
+            // Événements de carte améliorés avec gestion spécifique iOS
+            let touchTimeout = null;
+            
             map.on('dragstart', function() {
               isDragging = true;
               dragStartTime = Date.now();
-              updateCoordinatesDisplay('🔄 Déplacement en cours...');
+              updateCoordinatesDisplay('🔄 ${isIOS ? 'Déplacement...' : 'Déplacement en cours...'}');
             });
             
             map.on('dragend', function() {
               setTimeout(() => {
                 isDragging = false;
                 updateCoordinatesDisplay();
-              }, 100);
+              }, ${isIOS ? '150' : '100'});
             });
             
             map.on('moveend', function() {
@@ -331,24 +351,42 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
             });
             
             map.on('zoomstart', function() {
-              updateCoordinatesDisplay('🔍 Zoom en cours...');
+              updateCoordinatesDisplay('🔍 ${isIOS ? 'Zoom...' : 'Zoom en cours...'}');
             });
             
             map.on('zoomend', function() {
               updateCoordinatesDisplay();
               // Forcer la mise à jour après le zoom
-              setTimeout(() => map.invalidateSize(true), 100);
+              setTimeout(() => map.invalidateSize(true), ${isIOS ? '200' : '100'});
             });
             
             map.on('click', handleMapClick);
             
-            // Empêcher le comportement par défaut sur certains événements
+            // Gestion spécifique des événements tactiles selon la plateforme
             map.getContainer().addEventListener('touchstart', function(e) {
               lastTouchTime = Date.now();
+              ${isIOS ? `
+              // iOS : gestion du touch and hold
+              touchTimeout = setTimeout(() => {
+                if (!isDragging) {
+                  // Vibration légère sur iOS si disponible
+                  if (navigator.vibrate) navigator.vibrate(50);
+                }
+              }, 500);
+              ` : ''}
             }, { passive: true });
             
+            ${isIOS ? `
+            map.getContainer().addEventListener('touchend', function(e) {
+              if (touchTimeout) {
+                clearTimeout(touchTimeout);
+                touchTimeout = null;
+              }
+            }, { passive: true });
+            ` : ''}
+            
             updateCoordinatesDisplay();
-            console.log('Enhanced mobile map initialized');
+            console.log('${isIOS ? 'iOS' : 'Android'} optimized map initialized');
           } catch (error) {
             console.error('Error initializing map:', error);
           }
@@ -360,49 +398,52 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
             map.removeLayer(selectedMarker);
           }
           
-          // Créer le nouveau marqueur avec meilleur design
+          // Créer le nouveau marqueur avec style adapté à la plateforme
           selectedMarker = L.circleMarker([lat, lng], {
             color: 'white',
             fillColor: '#10B981',
             fillOpacity: 1,
-            radius: 12,
-            weight: 4,
+            radius: ${isIOS ? '14' : '12'},
+            weight: ${isIOS ? '5' : '4'},
             className: 'selection-pulse'
           }).addTo(map);
           
-          // Popup d'information améliorée
+          // Popup d'information améliorée selon la plateforme
           selectedMarker.bindPopup(\`
-            <div style="text-align: center; font-size: 14px; padding: 6px;">
-              <div style="font-weight: bold; color: #059669; margin-bottom: 6px;">
+            <div style="text-align: center; font-size: ${isIOS ? '15px' : '14px'}; padding: ${isIOS ? '8px' : '6px'};">
+              <div style="font-weight: bold; color: #059669; margin-bottom: ${isIOS ? '8px' : '6px'};">
                 ✅ Position confirmée
               </div>
-              <div style="font-family: monospace; font-size: 11px; color: #6B7280; line-height: 1.3;">
+              <div style="font-family: monospace; font-size: ${isIOS ? '12px' : '11px'}; color: #6B7280; line-height: 1.3;">
                 Lat: \${lat.toFixed(6)}<br>Lng: \${lng.toFixed(6)}
               </div>
-              <div style="font-size: 10px; color: #9CA3AF; margin-top: 4px;">
-                Glissez la carte pour ajuster
+              <div style="font-size: ${isIOS ? '11px' : '10px'}; color: #9CA3AF; margin-top: ${isIOS ? '6px' : '4px'};">
+                ${isIOS ? 'Glissez pour ajuster' : 'Glissez la carte pour ajuster'}
               </div>
             </div>
           \`, {
             closeButton: false,
-            offset: [0, -25],
+            offset: [0, ${isIOS ? '-30' : '-25'}],
             className: 'selection-popup'
           });
           
-          // Animation d'apparition avec délai
+          // Animation d'apparition avec délai adapté
           setTimeout(() => {
             if (selectedMarker) {
               selectedMarker.openPopup();
-              setTimeout(() => selectedMarker.closePopup(), 3000);
+              setTimeout(() => selectedMarker.closePopup(), ${isIOS ? '4000' : '3000'});
             }
-          }, 200);
+          }, ${isIOS ? '300' : '200'});
         }
         
         function handleMapClick(e) {
           const currentTime = Date.now();
           
-          // Ignorer les clics trop rapides après un drag ou touch
-          if (isDragging || (currentTime - dragStartTime < 200) || (currentTime - lastTouchTime < 100)) {
+          // Ignorer les clics trop rapides après un drag ou touch (adapté selon plateforme)
+          const clickDelay = ${isIOS ? '300' : '200'};
+          const touchDelay = ${isIOS ? '150' : '100'};
+          
+          if (isDragging || (currentTime - dragStartTime < clickDelay) || (currentTime - lastTouchTime < touchDelay)) {
             return;
           }
           
@@ -418,23 +459,31 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
           // Mettre à jour l'affichage
           updateCoordinatesDisplay();
           
-          // Feedback tactile visuel
+          // Feedback tactile visuel adapté à la plateforme
           const clickFeedback = L.circleMarker([lat, lng], {
             color: '#8B5CF6',
             fillColor: '#A78BFA',
             fillOpacity: 0.8,
-            radius: 20,
-            weight: 2
+            radius: ${isIOS ? '25' : '20'},
+            weight: ${isIOS ? '3' : '2'}
           }).addTo(map);
           
-          setTimeout(() => map.removeLayer(clickFeedback), 500);
+          setTimeout(() => map.removeLayer(clickFeedback), ${isIOS ? '600' : '500'});
+          
+          // Vibration sur iOS si disponible
+          ${isIOS ? `
+          if (navigator.vibrate) {
+            navigator.vibrate(100);
+          }
+          ` : ''}
           
           // Envoyer à React Native
           try {
             if (window.ReactNativeWebView) {
               window.ReactNativeWebView.postMessage(JSON.stringify({
                 type: 'locationSelected',
-                location: selectedLocation
+                location: selectedLocation,
+                platform: '${isIOS ? 'ios' : 'android'}'
               }));
             }
           } catch (error) {
@@ -571,38 +620,34 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
       </View>
 
       {/* Carte WebView */}
-      <View style={{ height: 300 }}>
+      <View style={{ height: mapHeight }}>
         <WebView
           source={{ html: mapHTML }}
-          style={{ height: 300 }}
+          style={{ height: mapHeight }}
           onMessage={handleWebViewMessage}
-          javaScriptEnabled={true}
-          domStorageEnabled={true}
-          scrollEnabled={true}
-          bounces={false}
-          showsHorizontalScrollIndicator={false}
-          showsVerticalScrollIndicator={false}
+          {...getWebViewProps()}
           startInLoadingState={true}
-          scalesPageToFit={false}
-          contentInsetAdjustmentBehavior="never"
-          automaticallyAdjustContentInsets={false}
-          allowsInlineMediaPlayback={true}
-          mediaPlaybackRequiresUserAction={false}
-          nestedScrollEnabled={true}
-          onShouldStartLoadWithRequest={() => true}
-          originWhitelist={['*']}
-          mixedContentMode="compatibility"
           renderLoading={() => (
-            <View className="h-full items-center justify-center bg-gray-100">
-              <Text className="text-gray-600 text-sm">Chargement de la carte interactive...</Text>
+            <View className="flex-1 items-center justify-center bg-gray-100">
+              <Text className="text-gray-600">
+                {isIOS ? 'Chargement de la carte...' : 'Chargement de la carte...'}
+              </Text>
             </View>
           )}
-          onLoadEnd={() => {
-            // Force la mise à jour de la taille après le chargement
-            setTimeout(() => {
-              // Aucune action spécifique nécessaire, la carte se redimensionne automatiquement
-            }, 500);
+          onError={(syntheticEvent) => {
+            const { nativeEvent } = syntheticEvent;
+            console.error('WebView error: ', nativeEvent);
           }}
+          mixedContentMode="compatibility"
+          allowsProtectedMedia={false}
+          mediaPlaybackRequiresUserAction={false}
+          // Propriétés iOS spécifiques
+          allowsInlineMediaPlayback={isIOS}
+          bounces={isIOS}
+          scrollEnabled={isIOS}
+          // Propriétés Android spécifiques
+          domStorageEnabled={!isIOS}
+          javaScriptCanOpenWindowsAutomatically={!isIOS}
         />
       </View>
 
