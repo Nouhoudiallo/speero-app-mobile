@@ -89,6 +89,19 @@ export default function TabLayout() {
         ),
       }}
       />
+      <Tabs.Screen
+        name='settings'
+        options={{
+          title: 'Paramètres',
+          tabBarIcon: ({ color, focused }) => (
+            <FontAwesome 
+              size={focused ? 26 : 24} 
+              name="cog" 
+              color={color} 
+            />
+          ),
+        }}
+      />
     </Tabs>
   );
 }

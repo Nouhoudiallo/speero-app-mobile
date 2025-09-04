@@ -1,0 +1,442 @@
+/**
+ * Service de signalements 100% Cloud avec Supabase
+ * Plus de stockage local - tout passe par Supabase directement
+ */
+import { SupabaseService } from './supabaseService';
+
+export interface CloudReport {
+  id: string;
+  title: string;
+  description: string;
+  category_id: string;
+  user_id: string;
+  latitude: number;
+  longitude: number;
+  status: 'pending' | 'confirmed' | 'resolved' | 'rejected';
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  created_at: string;
+  updated_at: string;
+  confirmation_count?: number;
+  is_confirmed_by_user?: boolean;
+}
+
+export interface CloudConfirmation {
+  id: string;
+  report_id: string;
+  user_id: string;
+  confirmed_at: string;
+  device_id?: string;
+  platform?: string;
+}
+
+export class CloudReportService {
+  private static supabase = (SupabaseService as any).getClient();
+
+  /**
+   * Créer un nouveau signalement directement dans Supabase
+   */
+  static async createReport(reportData: {
+    title: string;
+    description: string;
+    category_id: string;
+    latitude: number;
+    longitude: number;
+    severity: 'low' | 'medium' | 'high' | 'critical';
+  }, userId: string): Promise<CloudReport | null> {
+    try {
+      console.log('☁️ Création signalement cloud...');
+
+      if (!userId) {
+        console.error('❌ ID utilisateur requis');
+        return null;
+      }
+
+      const { data, error } = await this.supabase
+        .from('reports')
+        .insert({
+          title: reportData.title,
+          description: reportData.description,
+          category_id: reportData.category_id,
+          user_id: userId,
+          latitude: reportData.latitude,
+          longitude: reportData.longitude,
+          severity: reportData.severity,
+          status: 'pending'
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('❌ Erreur création signalement:', error);
+        return null;
+      }
+
+      console.log('✅ Signalement créé:', data.id);
+      return data as CloudReport;
+    } catch (error) {
+      console.error('❌ Erreur création signalement:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Récupérer tous les signalements depuis Supabase
+   */
+  static async getReports(filters?: {
+    category?: string;
+    status?: string;
+    limit?: number;
+  }, userId?: string): Promise<CloudReport[]> {
+    try {
+      console.log('☁️ Récupération signalements cloud...');
+
+      let query = this.supabase
+        .from('reports')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (filters?.category) {
+        query = query.eq('category_id', filters.category);
+      }
+
+      if (filters?.status) {
+        query = query.eq('status', filters.status);
+      }
+
+      if (filters?.limit) {
+        query = query.limit(filters.limit);
+      }
+
+      const { data, error } = await query;
+
+      if (error) {
+        console.error('❌ Erreur récupération signalements:', error);
+        return [];
+      }
+
+      // Vérifier si l'utilisateur a confirmé chaque signalement et compter les confirmations
+      const reportsWithConfirmation = await Promise.all(
+        (data || []).map(async (report: any) => {
+          let is_confirmed_by_user = false;
+          let confirmation_count = 0;
+          
+          // Compter les confirmations pour ce signalement
+          const { count } = await this.supabase
+            .from('report_confirmations')
+            .select('*', { count: 'exact', head: true })
+            .eq('report_id', report.id);
+
+          confirmation_count = count || 0;
+
+          // Vérifier si l'utilisateur connecté a confirmé ce signalement (seulement si userId fourni)
+          if (userId) {
+            const { data: confirmation } = await this.supabase
+              .from('report_confirmations')
+              .select('id')
+              .eq('report_id', report.id)
+              .eq('user_id', userId)
+              .single();
+            
+            is_confirmed_by_user = !!confirmation;
+          }
+
+          return {
+            ...report,
+            confirmation_count,
+            is_confirmed_by_user
+          } as CloudReport;
+        })
+      );
+
+      console.log(`✅ ${reportsWithConfirmation.length} signalements récupérés`);
+      return reportsWithConfirmation;
+    } catch (error) {
+      console.error('❌ Erreur récupération signalements:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Confirmer un signalement directement dans Supabase
+   */
+  static async confirmReport(reportId: string, userId: string): Promise<boolean> {
+    try {
+      console.log(`☁️ Confirmation signalement cloud: ${reportId}`);
+
+      if (!userId) {
+        console.error('❌ ID utilisateur requis');
+        return false;
+      }
+
+      // Vérifier si déjà confirmé
+      const { data: existingConfirmation } = await this.supabase
+        .from('report_confirmations')
+        .select('id')
+        .eq('report_id', reportId)
+        .eq('user_id', userId)
+        .single();
+
+      if (existingConfirmation) {
+        console.log('⚠️ Signalement déjà confirmé');
+        return true;
+      }
+
+      // Insérer la confirmation
+      const { error } = await this.supabase
+        .from('report_confirmations')
+        .insert({
+          report_id: reportId,
+          user_id: userId,
+          device_id: await this.getDeviceId(),
+          platform: this.getPlatform()
+        });
+
+      if (error) {
+        console.error('❌ Erreur confirmation:', error);
+        return false;
+      }
+
+      console.log(`✅ Signalement confirmé: ${reportId}`);
+      return true;
+    } catch (error) {
+      console.error('❌ Erreur confirmation signalement:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Récupérer les confirmations d'un signalement
+   */
+  static async getReportConfirmations(reportId: string): Promise<CloudConfirmation[]> {
+    try {
+      const { data, error } = await this.supabase
+        .from('report_confirmations')
+        .select(`
+          *,
+          users(id, firstName, lastName)
+        `)
+        .eq('report_id', reportId)
+        .order('confirmed_at', { ascending: false });
+
+      if (error) {
+        console.error('❌ Erreur récupération confirmations:', error);
+        return [];
+      }
+
+      return data as CloudConfirmation[];
+    } catch (error) {
+      console.error('❌ Erreur récupération confirmations:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Supprimer un signalement (si l'utilisateur en est l'auteur)
+   */
+  static async deleteReport(reportId: string, userId: string): Promise<boolean> {
+    try {
+      console.log(`☁️ Suppression signalement cloud: ${reportId}`);
+
+      if (!userId) {
+        console.error('❌ ID utilisateur requis');
+        return false;
+      }
+
+      const { error } = await this.supabase
+        .from('reports')
+        .delete()
+        .eq('id', reportId)
+        .eq('user_id', userId); // Seulement ses propres signalements
+
+      if (error) {
+        console.error('❌ Erreur suppression signalement:', error);
+        return false;
+      }
+
+      console.log(`✅ Signalement supprimé: ${reportId}`);
+      return true;
+    } catch (error) {
+      console.error('❌ Erreur suppression signalement:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Statistiques utilisateur depuis le cloud
+   */
+  static async getUserStats(userId: string): Promise<{
+    totalReports: number;
+    totalConfirmations: number;
+    recentReports: number;
+  }> {
+    try {
+      if (!userId) {
+        return { totalReports: 0, totalConfirmations: 0, recentReports: 0 };
+      }
+
+      // Compter les signalements de l'utilisateur
+      const { count: totalReports } = await this.supabase
+        .from('reports')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId);
+
+      // Compter les confirmations de l'utilisateur
+      const { count: totalConfirmations } = await this.supabase
+        .from('report_confirmations')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId);
+
+      // Signalements récents (7 derniers jours)
+      const weekAgo = new Date();
+      weekAgo.setDate(weekAgo.getDate() - 7);
+      
+      const { count: recentReports } = await this.supabase
+        .from('reports')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .gte('created_at', weekAgo.toISOString());
+
+      return {
+        totalReports: totalReports || 0,
+        totalConfirmations: totalConfirmations || 0,
+        recentReports: recentReports || 0
+      };
+    } catch (error) {
+      console.error('❌ Erreur récupération statistiques:', error);
+      return { totalReports: 0, totalConfirmations: 0, recentReports: 0 };
+    }
+  }
+
+  /**
+   * Statistiques globales de l'application
+   */
+  static async getGlobalStats(): Promise<{
+    totalReports: number;
+    totalUsers: number;
+    totalConfirmations: number;
+    reportsToday: number;
+    activeReports: number;
+    resolvedReports: number;
+  }> {
+    try {
+      console.log('☁️ Récupération statistiques globales...');
+
+      // Compter tous les signalements
+      const { count: totalReports } = await this.supabase
+        .from('reports')
+        .select('*', { count: 'exact', head: true });
+
+      // Compter tous les utilisateurs (approximatif via les signalements uniques)
+      const { data: uniqueUsers } = await this.supabase
+        .from('reports')
+        .select('user_id')
+        .neq('user_id', null);
+
+      const totalUsers = new Set(uniqueUsers?.map((u: any) => u.user_id)).size;
+
+      // Compter toutes les confirmations
+      const { count: totalConfirmations } = await this.supabase
+        .from('report_confirmations')
+        .select('*', { count: 'exact', head: true });
+
+      // Signalements d'aujourd'hui
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      const { count: reportsToday } = await this.supabase
+        .from('reports')
+        .select('*', { count: 'exact', head: true })
+        .gte('created_at', today.toISOString());
+
+      // Signalements actifs
+      const { count: activeReports } = await this.supabase
+        .from('reports')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'pending');
+
+      // Signalements résolus
+      const { count: resolvedReports } = await this.supabase
+        .from('reports')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'resolved');
+
+      const stats = {
+        totalReports: totalReports || 0,
+        totalUsers: totalUsers || 0,
+        totalConfirmations: totalConfirmations || 0,
+        reportsToday: reportsToday || 0,
+        activeReports: activeReports || 0,
+        resolvedReports: resolvedReports || 0
+      };
+
+      console.log('✅ Statistiques globales récupérées:', stats);
+      return stats;
+    } catch (error) {
+      console.error('❌ Erreur récupération statistiques globales:', error);
+      return { 
+        totalReports: 0, 
+        totalUsers: 0, 
+        totalConfirmations: 0, 
+        reportsToday: 0, 
+        activeReports: 0, 
+        resolvedReports: 0 
+      };
+    }
+  }
+
+  /**
+   * Obtenir l'ID du dispositif (simulé pour compatibilité)
+   */
+  private static async getDeviceId(): Promise<string> {
+    // Génération d'un ID de device simple basé sur les capacités de la plateforme
+    try {
+      const timestamp = Date.now().toString();
+      const randomPart = Math.random().toString(36).substring(2, 15);
+      return `device_${timestamp}_${randomPart}`;
+    } catch (error) {
+      console.error('Erreur génération device ID:', error);
+      return 'device_unknown';
+    }
+  }
+
+  /**
+   * Obtenir la plateforme actuelle
+   */
+  private static getPlatform(): string {
+    try {
+      // La contrainte DB accepte seulement 'ios' et 'android'
+      
+      // Détection via les variables d'environnement React Native
+      if (typeof window !== 'undefined') {
+        // Cas web - on utilise android par défaut
+        return 'android';
+      }
+      
+      // Détection via l'user agent si disponible
+      if (typeof navigator !== 'undefined' && navigator.userAgent) {
+        const userAgent = navigator.userAgent.toLowerCase();
+        if (userAgent.includes('iphone') || userAgent.includes('ipad') || userAgent.includes('ios')) {
+          return 'ios';
+        }
+        if (userAgent.includes('android')) {
+          return 'android';
+        }
+      }
+      
+      // Essayer d'importer Platform de React Native (si disponible)
+      try {
+        const { Platform } = require('react-native');
+        if (Platform.OS === 'ios') return 'ios';
+        if (Platform.OS === 'android') return 'android';
+      } catch (e) {
+        // React Native Platform non disponible
+      }
+      
+      // Valeur par défaut sûre
+      return 'android';
+    } catch (error) {
+      console.error('Erreur détection plateforme:', error);
+      return 'android';
+    }
+  }
+}

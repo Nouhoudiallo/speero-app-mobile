@@ -89,7 +89,7 @@ export default function Button({
             name={icon as any}
             size={size === 'small' ? 16 : size === 'large' ? 24 : 20}
             color={variant === 'secondary' ? '#374151' : 'white'}
-            style={{ marginRight: 8 }}
+            className="mr-2"
           />
         )}
         <Text className={`${getTextStyles()} ${getTextSize()}`}>

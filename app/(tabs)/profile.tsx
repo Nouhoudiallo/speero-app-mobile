@@ -1,32 +1,17 @@
 import { useAuth, useUser } from "@clerk/clerk-expo";
 import { Ionicons } from '@expo/vector-icons';
 import { Link, Redirect } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { ActivityIndicator, Alert, Image, SafeAreaView, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { BadgesDisplay } from "../../src/components/BadgesDisplay";
-import { UserStatsCard } from "../../src/components/UserStatsCard";
-import type { Badge } from "../../src/db/database";
-import { useUserStats, useUserSync } from "../../src/hooks/useUserSyncNew";
-import { UserService } from "../../src/services/userServiceNew";
+import { useCloudUserStats } from "../../src/hooks/useCloudReports";
 import { getSafeAreaStyle } from "../../src/utils/platformUtils";
 
 export default function Profile() {
   const { signOut } = useAuth();
   const { user, isLoaded, isSignedIn } = useUser();
-  const { user: dbUser, isLoading } = useUserSync();
-  const { stats: userStats, refetch } = useUserStats();
-  const [allBadges, setAllBadges] = useState<Badge[]>([]);
+  const { stats: userStats, loading: isStatsLoading } = useCloudUserStats();
 
-  // Charger tous les badges disponibles
-  useEffect(() => {
-    const loadBadges = async () => {
-      const badges = await UserService.getAllBadges();
-      setAllBadges(badges);
-    };
-    loadBadges();
-  }, []);
-
-  if (!isLoaded || isLoading) {
+  if (!isLoaded || isStatsLoading) {
     return (
       <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center">
         <ActivityIndicator size="large" color="#3B82F6" />
@@ -73,7 +58,7 @@ export default function Profile() {
               <View className="relative mb-4">
                 <View className="w-28 h-28 rounded-full bg-white p-1 shadow-xl">
                   <Image
-                    source={{ uri: user?.imageUrl || dbUser?.imageUrl || 'https://via.placeholder.com/112/CCCCCC/FFFFFF?text=User' }}
+                    source={{ uri: user?.imageUrl || 'https://via.placeholder.com/112/CCCCCC/FFFFFF?text=User' }}
                     className="w-full h-full rounded-full"
                     style={{ resizeMode: 'cover' }}
                   />
@@ -85,127 +70,56 @@ export default function Profile() {
               
               {/* Informations utilisateur */}
               <Text className="text-white text-xl font-bold mb-1">
-                {dbUser?.firstName && dbUser?.lastName 
-                  ? `${dbUser.firstName} ${dbUser.lastName}` 
+                {user?.firstName && user?.lastName 
+                  ? `${user.firstName} ${user.lastName}` 
                   : user?.fullName || "Utilisateur"}
               </Text>
               <Text className="text-blue-200 text-base mb-2">
-                {dbUser?.email || user?.primaryEmailAddress?.emailAddress}
+                {user?.primaryEmailAddress?.emailAddress}
               </Text>
               <View className="bg-blue-500 px-4 py-2 rounded-full">
                 <Text className="text-white text-sm font-medium">
-                  @{dbUser?.username || user?.username || "utilisateur"}
+                  @{user?.username || "utilisateur"}
                 </Text>
               </View>
               
-              {/* Badge niveau actuel avec progression */}
-              {userStats?.currentLevel && (
-                <View className="mt-3 w-full max-w-xs">
-                  <View 
-                    className="px-4 py-3 rounded-xl mb-3"
-                    style={{ backgroundColor: userStats.currentLevel.color + '20' }}
-                  >
-                    <Text 
-                      className="text-sm font-bold text-center"
-                      style={{ color: userStats.currentLevel.color }}
-                    >
-                      🏆 {userStats.currentLevel.name} - Niveau {userStats.currentLevel.level}
+              {/* Statistiques utilisateur simplifiées */}
+              <View className="mt-6 bg-white rounded-2xl p-6">
+                <Text className="text-xl font-bold text-gray-900 mb-4 text-center">
+                  📊 Mes statistiques
+                </Text>
+                
+                <View className="flex-row justify-between">
+                  <View className="items-center flex-1">
+                    <Text className="text-2xl font-bold text-blue-600">
+                      {userStats?.totalReports || 0}
+                    </Text>
+                    <Text className="text-gray-600 text-center text-sm">
+                      Signalements créés
                     </Text>
                   </View>
                   
-                  {/* Barre de progression vers le niveau suivant */}
-                  {userStats.nextLevel && (
-                    <View className="bg-white rounded-xl p-3">
-                      <View className="flex-row justify-between items-center mb-2">
-                        <Text className="text-blue-600 text-xs font-medium">
-                          Points actuels: {userStats.totalPoints}
-                        </Text>
-                        <Text className="text-blue-600 text-xs font-medium">
-                          Prochain niveau: {userStats.nextLevel.minPoints}
-                        </Text>
-                      </View>
-                      
-                      <View className="bg-gray-200 rounded-full h-2 mb-2">
-                        <View 
-                          className="bg-blue-500 h-2 rounded-full"
-                          style={{ 
-                            width: `${Math.min(100, (userStats.totalPoints - userStats.currentLevel.minPoints) / 
-                              (userStats.nextLevel.minPoints - userStats.currentLevel.minPoints) * 100)}%` 
-                          }}
-                        />
-                      </View>
-                      
-                      <Text className="text-gray-600 text-xs text-center">
-                        {userStats.nextLevel.minPoints - userStats.totalPoints} points pour atteindre{' '}
-                        <Text className="font-bold" style={{ color: userStats.nextLevel.color }}>
-                          {userStats.nextLevel.name}
-                        </Text>
-                      </Text>
-                    </View>
-                  )}
-                  
-                  {/* Affichage si niveau maximum atteint */}
-                  {!userStats.nextLevel && (
-                    <View className="bg-amber-50 rounded-xl p-3">
-                      <Text className="text-amber-700 text-xs text-center font-medium">
-                        🌟 Niveau maximum atteint ! 🌟
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              )}
-            </View>
-          </View>
-
-          {/* Statistiques utilisateur */}
-          {userStats && (
-            <View className="px-6 -mt-8 mb-6">
-              <UserStatsCard userStats={userStats} />
-            </View>
-          )}
-
-          {/* Indicateur de synchronisation détaillé */}
-          <View className="px-6 mb-6">
-
-          </View>
-
-          {/* Badges */}
-          {userStats && allBadges.length > 0 && (
-            <View className="px-6 mb-6">
-              <BadgesDisplay
-                userBadges={userStats.badges}
-                allBadges={allBadges}
-              />
-            </View>
-          )}
-
-          {/* Activité récente */}
-          {userStats?.recentActions && userStats.recentActions.length > 0 && (
-            <View className="px-6 mb-6">
-              <View className="bg-white rounded-2xl p-4 shadow-lg">
-                <Text className="text-lg font-bold text-gray-900 mb-4">
-                  Activité récente
-                </Text>
-                {userStats.recentActions.slice(0, 5).map((action: any, index: number) => (
-                  <View key={action.id} className="flex-row items-center py-2">
-                    <View className="w-8 h-8 bg-green-50 rounded-full items-center justify-center mr-3">
-                      <Text className="text-green-600 font-bold text-xs">
-                        +{action.pointsEarned}
-                      </Text>
-                    </View>
-                    <View className="flex-1">
-                      <Text className="text-gray-900 font-medium text-sm">
-                        {action.description || action.action}
-                      </Text>
-                      <Text className="text-gray-500 text-xs">
-                        {new Date(action.createdAt).toLocaleDateString('fr-FR')}
-                      </Text>
-                    </View>
+                  <View className="items-center flex-1">
+                    <Text className="text-2xl font-bold text-green-600">
+                      {userStats?.totalConfirmations || 0}
+                    </Text>
+                    <Text className="text-gray-600 text-center text-sm">
+                      Confirmations données
+                    </Text>
                   </View>
-                ))}
+                  
+                  <View className="items-center flex-1">
+                    <Text className="text-2xl font-bold text-orange-600">
+                      {userStats?.recentReports || 0}
+                    </Text>
+                    <Text className="text-gray-600 text-center text-sm">
+                      Cette semaine
+                    </Text>
+                  </View>
+                </View>
               </View>
             </View>
-          )}
+          </View>
 
           {/* Menu d'options */}
           <View className="px-6 mb-6">
@@ -216,12 +130,7 @@ export default function Profile() {
                   key={index}
                   className="flex-row items-center px-6 py-4 border-b border-gray-100 last:border-b-0"
                   onPress={() => {
-                    // Navigation vers les différentes sections
-                    if (item.title === "Historique des points") {
-                      refetch();
-                    } else {
-                      Alert.alert("Info", `Fonctionnalité "${item.title}" à venir`);
-                    }
+                    Alert.alert("Info", `Fonctionnalité "${item.title}" à venir`);
                   }}
                 >
                   <View className="w-10 h-10 bg-gray-50 rounded-full items-center justify-center mr-4">
@@ -250,11 +159,6 @@ export default function Profile() {
             <Text className="text-gray-400 text-sm">
               Speero Traffic v1.0.0
             </Text>
-            {dbUser && (
-              <Text className="text-gray-400 text-xs mt-1">
-                ID: {dbUser.id}
-              </Text>
-            )}
           </View>
         </ScrollView>
       ) : (

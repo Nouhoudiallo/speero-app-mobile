@@ -1,44 +1,29 @@
+import { useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, SafeAreaView, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { CreateReportForm } from '../../src/components/CreateReportForm';
+import CloudCreateReportForm from '../../src/components/CloudCreateReportForm';
 import Card from '../../src/components/UI/Card';
-import { useCreateReport, useUserReports } from '../../src/hooks/useReportsNew';
-import { useUserSync } from '../../src/hooks/useUserSyncNew';
+import { useCloudReports } from '../../src/hooks/useCloudReports';
 import { formatDate } from '../../src/utils/dateUtils';
 import { getSafeAreaStyle } from '../../src/utils/platformUtils';
 
 export default function Reports() {
+  const { user } = useUser();
   const router = useRouter();
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const { reports, isLoading, refetch } = useUserReports();
-  const { user: dbUser, isAuthenticated } = useUserSync();
-  const { createReport } = useCreateReport();
+  const { reports, loading: isLoading, refresh: refetch, createReport } = useCloudReports();
 
-  const handleReportCreated = async (reportId: number) => {
+  const handleReportCreated = async (reportId: string) => {
     setShowCreateForm(false);
-    
-    // Force le rafraîchissement des données
-    try {
-      await refetch();
-      
-      // Attendre un peu pour s'assurer que les données sont chargées
-      setTimeout(() => {
-        Alert.alert(
-          'Signalement créé avec succès !',
-          'Votre signalement est maintenant visible dans vos signalements récents.',
-          [{ text: 'OK' }]
-        );
-      }, 500);
-    } catch (error) {
-      console.error('Error refreshing reports:', error);
-      Alert.alert(
-        'Signalement créé',
-        'Votre signalement a été enregistré. Actualisez la page pour le voir.',
-        [{ text: 'OK' }]
-      );
-    }
+    Alert.alert(
+      'Succès',
+      'Votre signalement a été créé avec succès !',
+      [{ text: 'OK' }]
+    );
+    // Actualiser la liste des signalements
+    refetch();
   };
 
   const getStatusColor = (status: string) => {
@@ -89,15 +74,15 @@ export default function Reports() {
             </View>
           </View>
         </View>
-        <CreateReportForm
-          onReportCreated={handleReportCreated}
+        <CloudCreateReportForm
+          onSuccess={handleReportCreated}
           onCancel={() => setShowCreateForm(false)}
         />
       </SafeAreaView>
     );
   }
 
-  if (!isAuthenticated) {
+  if (!user) {
     return (
       <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center px-6" style={getSafeAreaStyle()}>
         <View className="bg-white rounded-2xl p-8 shadow-lg items-center w-full">
@@ -207,7 +192,7 @@ export default function Reports() {
                         {report.title}
                       </Text>
                       <Text className="text-gray-600 text-sm">
-                        Catégorie #{report.categoryId} • {report.severity}
+                        Catégorie #{report.category_id} • {report.severity}
                       </Text>
                     </View>
                     <View className="flex-row items-center ml-3">
@@ -234,13 +219,13 @@ export default function Reports() {
 
                   <View className="flex-row items-center justify-between">
                     <Text className="text-gray-500 text-xs">
-                      {formatDate(report.createdAt, 'short')}
+                      {formatDate(report.created_at, 'short')}
                     </Text>
                     <TouchableOpacity
                       onPress={() => {
                         Alert.alert(
                           'Détails du signalement',
-                          `ID: ${report.id}\nStatut: ${getStatusLabel(report.status)}\nSévérité: ${report.severity}\nCréé le: ${formatDate(report.createdAt, 'datetime')}\n\nDescription:\n${report.description}`
+                          `ID: ${report.id}\nStatut: ${getStatusLabel(report.status)}\nSévérité: ${report.severity}\nCréé le: ${formatDate(report.created_at, 'datetime')}\n\nDescription:\n${report.description}`
                         );
                       }}
                       className="flex-row items-center"

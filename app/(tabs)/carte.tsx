@@ -2,7 +2,7 @@ import { useUser } from '@clerk/clerk-expo'
 import * as Location from 'expo-location'
 import { ChevronDown, ChevronUp, MapPin, Repeat2, Users } from 'lucide-react-native'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Animated, Dimensions, ScrollView, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Alert, Animated, Dimensions, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { useReports } from '../../src/hooks/useReportsNew'
 import { ReportConfirmationService } from '../../src/services/reportConfirmationService'
@@ -38,7 +38,7 @@ export default function Carte() {
   }), []);
   
   // Charger les vrais signalements depuis la base de données
-  const { reports: dbReports, isLoading, refetch } = useReports(reportsOptions);
+  const { reports: dbReports, loading: isLoading, refresh: refetch } = useReports(reportsOptions);
 
   // Fonction pour convertir les signalements de la DB en format TrafficReport
   const convertToTrafficReports = (dbReports: any[]): TrafficReport[] => {
@@ -47,8 +47,18 @@ export default function Carte() {
     return dbReports
       .filter(report => report.latitude && report.longitude) // Maintenant on filtre car on a de vraies coordonnées
       .map((report, index) => {
-        // Obtenir le nombre réel de confirmations pour ce signalement
-        const confirmationCount = ReportConfirmationService.getConfirmationCount(report.id.toString());
+        // Utiliser les données cloud directement (confirmation_count vient du cloud)
+        const confirmationCount = report.confirmation_count || 0;
+        
+        // Mettre à jour le cache du service de confirmation
+        if (user?.id) {
+          ReportConfirmationService.updateCache(
+            report.id.toString(), 
+            user.id, 
+            report.is_confirmed_by_user || false, 
+            confirmationCount
+          );
+        }
         
         const trafficReport = {
           id: report.id.toString(),
@@ -57,7 +67,7 @@ export default function Carte() {
           description: report.description,
           time: formatRelativeTime(report.createdAt || report.created_at || ''),
           reportedBy: report.user ? `${report.user.firstName || 'Utilisateur'} ${(report.user.lastName || '').charAt(0)}.` : 'Utilisateur',
-          votes: confirmationCount, // Utiliser le vrai nombre de confirmations
+          votes: confirmationCount, // Utiliser le vrai nombre de confirmations du cloud
           coordinates: {
             latitude: report.latitude,
             longitude: report.longitude
@@ -83,32 +93,8 @@ export default function Carte() {
   const realTrafficReports = convertToTrafficReports(dbReports);
   console.log('Real traffic reports:', realTrafficReports.length);
 
-  // Données simulées par défaut (pour les cas où il n'y a pas encore de signalements réels)
-  const simulatedReports: TrafficReport[] = [
-    {
-      id: 'sim1',
-      location: "Rond-point Fidel Castro",
-      coordinates: { latitude: 9.5085, longitude: -13.7122 },
-      severity: "élevé",
-      description: "Zone de test - Rond-point avec trafic simulé",
-      time: "Simulation",
-      votes: 5,
-      reportedBy: "Test"
-    },
-    {
-      id: 'sim2',
-      location: "Route Le Prince",
-      coordinates: { latitude: 9.5015, longitude: -13.7180 },
-      severity: "modéré",
-      description: "Zone de test - Route avec trafic simulé",
-      time: "Simulation",
-      votes: 3,
-      reportedBy: "Test"
-    }
-  ];
-
-  // Toujours inclure les vrais signalements, et ajouter les simulés seulement s'il n'y en a pas
-  const trafficReports = [...realTrafficReports, ...(realTrafficReports.length === 0 ? simulatedReports : [])];
+  // Pendant le chargement, ne pas afficher de signalements simulés
+  const trafficReports = isLoading ? [] : realTrafficReports;
 
   // Demander la permission de géolocalisation et centrer la carte
   useEffect(() => {
@@ -612,7 +598,11 @@ export default function Carte() {
               onPress={refetch}
               disabled={isLoading}
             >
-              <Repeat2 color="blue" size={24} strokeWidth={2.5} />
+              {isLoading ? (
+                <ActivityIndicator size="small" color="white" />
+              ) : (
+                <Repeat2 color="blue" size={24} strokeWidth={2.5} />
+              )}
             </TouchableOpacity>
           </View>
         </View>
@@ -629,6 +619,21 @@ export default function Carte() {
             console.error('WebView error: ', nativeEvent);
           }}
         />
+
+        {/* Overlay de chargement */}
+        {isLoading && (
+          <View className="absolute inset-0 bg-white bg-opacity-80 flex items-center justify-center">
+            <View className="bg-white rounded-2xl p-6 shadow-lg items-center">
+              <ActivityIndicator size="large" color="#3B82F6" />
+              <Text className="text-gray-700 font-medium mt-3">
+                Chargement des signalements...
+              </Text>
+              <Text className="text-gray-500 text-sm mt-1">
+                Récupération depuis le cloud
+              </Text>
+            </View>
+          </View>
+        )}
 
         {/* Popup détails du signalement sélectionné */}
         {selectedReport && (
@@ -756,55 +761,79 @@ export default function Carte() {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 20 }}
           >
-            {trafficReports.map((report, index) => {
-              const colors = getSeverityColor(report.severity)
-              return (
-                <TouchableOpacity
-                  key={report.id}
-                  className="mb-3 bg-gray-50 rounded-xl p-4 border border-gray-100 shadow-sm"
-                  onPress={() => {
-                    setSelectedReport(report)
-                    setIsBottomSheetExpanded(false)
-                    Animated.timing(bottomSheetHeight, {
-                      toValue: 120,
-                      duration: 300,
-                      useNativeDriver: false,
-                    }).start()
-                  }}
-                >
-                  <View className="flex-row items-center justify-between mb-3">
-                    <View className="flex-row items-center flex-1">
-                      <View 
-                        className="w-4 h-4 rounded-full mr-3"
-                        style={{ backgroundColor: colors.color }}
-                      />
-                      <Text className="font-bold text-gray-800 flex-1 text-base">
-                        {report.location}
-                      </Text>
-                      <Text className="text-gray-500 text-xs">
-                        {report.time}
-                      </Text>
+            {isLoading ? (
+              // Affichage pendant le chargement
+              <View className="flex-1 items-center justify-center py-10">
+                <ActivityIndicator size="large" color="#3B82F6" />
+                <Text className="text-gray-600 mt-3 text-center">
+                  Chargement des signalements...
+                </Text>
+                <Text className="text-gray-400 text-sm mt-1 text-center">
+                  Récupération depuis le cloud
+                </Text>
+              </View>
+            ) : trafficReports.length === 0 ? (
+              // Affichage quand aucun signalement
+              <View className="flex-1 items-center justify-center py-10">
+                <Text className="text-gray-600 text-lg font-medium mb-2">
+                  Aucun signalement
+                </Text>
+                <Text className="text-gray-400 text-sm text-center">
+                  Aucun signalement actif dans cette zone pour le moment
+                </Text>
+              </View>
+            ) : (
+              // Affichage de la liste des signalements
+              trafficReports.map((report, index) => {
+                const colors = getSeverityColor(report.severity)
+                return (
+                  <TouchableOpacity
+                    key={report.id}
+                    className="mb-3 bg-gray-50 rounded-xl p-4 border border-gray-100 shadow-sm"
+                    onPress={() => {
+                      setSelectedReport(report)
+                      setIsBottomSheetExpanded(false)
+                      Animated.timing(bottomSheetHeight, {
+                        toValue: 120,
+                        duration: 300,
+                        useNativeDriver: false,
+                      }).start()
+                    }}
+                  >
+                    <View className="flex-row items-center justify-between mb-3">
+                      <View className="flex-row items-center flex-1">
+                        <View 
+                          className="w-4 h-4 rounded-full mr-3"
+                          style={{ backgroundColor: colors.color }}
+                        />
+                        <Text className="font-bold text-gray-800 flex-1 text-base">
+                          {report.location}
+                        </Text>
+                        <Text className="text-gray-500 text-xs">
+                          {report.time}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                  
-                  <Text className="text-gray-600 text-sm mb-3 leading-5">
-                    {report.description}
-                  </Text>
-                  
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-gray-500 text-xs">
-                      Signalé par {report.reportedBy}
+                    
+                    <Text className="text-gray-600 text-sm mb-3 leading-5">
+                      {report.description}
                     </Text>
-                    <View className="flex-row items-center bg-blue-50 px-2 py-1 rounded-full">
-                      <Users size={12} color="#3B82F6" />
-                      <Text className="text-blue-600 text-xs font-semibold ml-1">
-                        {report.votes} confirmations
+                    
+                    <View className="flex-row items-center justify-between">
+                      <Text className="text-gray-500 text-xs">
+                        Signalé par {report.reportedBy}
                       </Text>
+                      <View className="flex-row items-center bg-blue-50 px-2 py-1 rounded-full">
+                        <Users size={12} color="#3B82F6" />
+                        <Text className="text-blue-600 text-xs font-semibold ml-1">
+                          {report.votes} confirmations
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                </TouchableOpacity>
-              )
-            })}
+                  </TouchableOpacity>
+                )
+              })
+            )}
             
             {/* Message de fin */}
             <View className="items-center mt-4 mb-2">

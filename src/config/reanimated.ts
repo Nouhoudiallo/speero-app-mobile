@@ -1,7 +1,4 @@
-import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
+// Configuration pour React Native Reanimated
+// Ce fichier importe Reanimated pour s'assurer que la bibliothèque est correctement initialisée
 
-// Configurer le logger pour supprimer les avertissements en mode strict
-configureReanimatedLogger({
-  level: ReanimatedLogLevel.warn,
-  strict: false, // Désactive le mode strict qui génère les avertissements
-});
+import 'react-native-reanimated';

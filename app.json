@@ -11,7 +11,10 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Cette app utilise votre localisation pour afficher les bouchons près de vous et vous permettre de signaler votre position."
+        "NSLocationWhenInUseUsageDescription": "Cette app utilise votre localisation pour afficher les bouchons près de vous et vous permettre de signaler votre position.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Cette app utilise votre localisation pour améliorer l'expérience utilisateur et fournir des informations de trafic précises.",
+        "NSCameraUsageDescription": "Cette app utilise l'appareil photo pour prendre des photos lors des signalements.",
+        "NSMicrophoneUsageDescription": "Cette app peut utiliser le microphone pour enregistrer des notes audio."
       }
     },
     "android": {
@@ -21,7 +24,13 @@
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "CAMERA",
+        "RECORD_AUDIO",
+        "INTERNET",
+        "ACCESS_NETWORK_STATE",
+        "VIBRATE"
       ],
       "edgeToEdgeEnabled": true
     },
@@ -32,6 +41,22 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#3B82F6",
+          "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Cette app utilise votre localisation pour améliorer l'expérience utilisateur et fournir des informations de trafic précises.",
+          "locationWhenInUsePermission": "Cette app utilise votre localisation pour afficher les bouchons près de vous et vous permettre de signaler votre position.",
+          "isIosBackgroundLocationEnabled": false
+        }
+      ],
       [
         "expo-splash-screen",
         {

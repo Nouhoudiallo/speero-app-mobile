@@ -1,0 +1,177 @@
+import * as Device from 'expo-device';
+import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
+import { Alert, Linking } from 'react-native';
+
+export interface PermissionStatus {
+  notifications: boolean;
+  location: boolean;
+  backgroundLocation?: boolean;
+}
+
+export class PermissionManager {
+  static async checkAllPermissions(): Promise<PermissionStatus> {
+    const [notificationStatus, locationStatus] = await Promise.all([
+      Notifications.getPermissionsAsync(),
+      Location.getForegroundPermissionsAsync(),
+    ]);
+
+    return {
+      notifications: notificationStatus.status === 'granted',
+      location: locationStatus.status === 'granted',
+    };
+  }
+
+  static async requestNotificationPermission(): Promise<boolean> {
+    if (!Device.isDevice) {
+      Alert.alert(
+        'Erreur',
+        'Les notifications push ne fonctionnent que sur un appareil physique.'
+      );
+      return false;
+    }
+
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    
+    if (existingStatus === 'granted') {
+      return true;
+    }
+
+    const { status } = await Notifications.requestPermissionsAsync({
+      ios: {
+        allowAlert: true,
+        allowBadge: true,
+        allowSound: true,
+        allowDisplayInCarPlay: false,
+        allowCriticalAlerts: false,
+        provideAppNotificationSettings: false,
+        allowProvisional: false,
+      },
+    });
+
+    if (status === 'granted') {
+      return true;
+    }
+
+    Alert.alert(
+      'Permission refusée',
+      'Pour recevoir des notifications importantes, veuillez activer les notifications dans les paramètres.',
+      [
+        { text: 'Plus tard', style: 'cancel' },
+        { text: 'Ouvrir Paramètres', onPress: () => Linking.openSettings() },
+      ]
+    );
+
+    return false;
+  }
+
+  static async requestLocationPermission(): Promise<boolean> {
+    const { status: existingStatus } = await Location.getForegroundPermissionsAsync();
+    
+    if (existingStatus === 'granted') {
+      return true;
+    }
+
+    const { status } = await Location.requestForegroundPermissionsAsync();
+
+    if (status === 'granted') {
+      return true;
+    }
+
+    Alert.alert(
+      'Permission refusée',
+      'Pour utiliser les fonctionnalités de géolocalisation, veuillez activer la localisation dans les paramètres.',
+      [
+        { text: 'Plus tard', style: 'cancel' },
+        { text: 'Ouvrir Paramètres', onPress: () => Linking.openSettings() },
+      ]
+    );
+
+    return false;
+  }
+
+  static async requestBackgroundLocationPermission(): Promise<boolean> {
+    // Vérifier d'abord si on a la permission foreground
+    const foregroundStatus = await Location.getForegroundPermissionsAsync();
+    if (foregroundStatus.status !== 'granted') {
+      const foregroundGranted = await this.requestLocationPermission();
+      if (!foregroundGranted) {
+        return false;
+      }
+    }
+
+    const { status } = await Location.requestBackgroundPermissionsAsync();
+    
+    if (status === 'granted') {
+      return true;
+    }
+
+    Alert.alert(
+      'Permission de localisation en arrière-plan',
+      'Pour une meilleure expérience, l\'application peut utiliser votre localisation en arrière-plan pour des fonctionnalités avancées.',
+      [
+        { text: 'Plus tard', style: 'cancel' },
+        { text: 'Ouvrir Paramètres', onPress: () => Linking.openSettings() },
+      ]
+    );
+
+    return false;
+  }
+
+  static async scheduleTestNotification(): Promise<void> {
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'Test de notification 🔔',
+          body: 'Les notifications fonctionnent correctement !',
+        },
+        trigger: null, // Notification immédiate
+      });
+    } catch (error) {
+      console.error('Erreur lors de la programmation de la notification:', error);
+    }
+  }
+
+  static async getCurrentLocation(): Promise<Location.LocationObject | null> {
+    try {
+      const { status } = await Location.getForegroundPermissionsAsync();
+      
+      if (status !== 'granted') {
+        const granted = await this.requestLocationPermission();
+        if (!granted) {
+          return null;
+        }
+      }
+
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+
+      return location;
+    } catch (error) {
+      console.error('Erreur lors de l\'obtention de la localisation:', error);
+      return null;
+    }
+  }
+
+  static async getLocationName(latitude: number, longitude: number): Promise<string> {
+    try {
+      const addresses = await Location.reverseGeocodeAsync({
+        latitude,
+        longitude,
+      });
+
+      if (addresses.length > 0) {
+        const address = addresses[0];
+        return `${address.street || ''} ${address.city || ''} ${address.country || ''}`.trim();
+      }
+
+      return 'Localisation inconnue';
+    } catch (error) {
+      console.error('Erreur lors de la géolocalisation inverse:', error);
+      return 'Localisation inconnue';
+    }
+  }
+}
+
+export default PermissionManager;
