@@ -1,13 +1,39 @@
 import { useAuth } from '@clerk/clerk-expo';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Redirect, Tabs } from 'expo-router';
+import React from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
+import OnboardingScreen from '../../src/components/OnboardingScreen';
+import { useOnboarding } from '../../src/hooks/useOnboarding';
 
 export default function TabLayout() {
   const { isSignedIn } = useAuth();
+  const { shouldShowOnboarding, isChecking, completeOnboarding } = useOnboarding();
 
-  if(!isSignedIn){
-    return <Redirect href={"/sign-in"}/>;
+  console.log('🔍 TabLayout - isSignedIn:', isSignedIn, 'isChecking:', isChecking, 'shouldShowOnboarding:', shouldShowOnboarding);
+
+  if (!isSignedIn) {
+    return <Redirect href={"/sign-in"} />;
   }
+
+  // Affichage du loader pendant la vérification du statut d'onboarding
+  if (isChecking) {
+    console.log('⏳ Affichage du loader de vérification...');
+    return (
+      <View className="flex-1 items-center justify-center bg-white">
+        <ActivityIndicator size="large" color="#3B82F6" />
+        <Text className="text-gray-600 mt-4">Préparation de votre expérience...</Text>
+      </View>
+    );
+  }
+
+  // Affichage de l'onboarding si nécessaire
+  if (shouldShowOnboarding) {
+    console.log('🎯 Affichage de l\'onboarding...');
+    return <OnboardingScreen onComplete={completeOnboarding} />;
+  }
+
+  console.log('📱 Affichage de l\'application principale...');
   return (
     <Tabs 
       screenOptions={{ 

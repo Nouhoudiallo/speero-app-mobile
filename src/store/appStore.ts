@@ -15,6 +15,12 @@ interface AppStore extends AppState {
   // Actions - User
   setCurrentUser: (user: User | null) => void;
   updateUserStats: (stats: Partial<User['stats']>) => void;
+  ensureUserInDatabase: (clerkUser: any) => Promise<void>; // Nouvelle méthode
+  
+  // Actions - Onboarding
+  checkOnboardingStatus: () => Promise<boolean>;
+  completeOnboarding: () => Promise<void>;
+  shouldShowOnboarding: boolean;
   
   // Actions - Sync
   addPendingAction: (action: Omit<PendingAction, 'id' | 'timestamp' | 'retryCount'>) => void;
@@ -41,6 +47,7 @@ interface AppStore extends AppState {
   
   // Actions - Data fetching with smart cache
   fetchReports: (forceRefresh?: boolean) => Promise<void>;
+  fetchAllReports: (forceRefresh?: boolean) => Promise<Report[]>; // Nouvelle méthode pour tous les signalements
   fetchUserStats: (forceRefresh?: boolean) => Promise<void>;
   refreshData: () => Promise<void>;
   initializeFromCache: () => void;
@@ -74,6 +81,7 @@ export const useAppStore = create<AppStore>()(
       },
       cacheValidityPeriod: 5 * 60 * 1000, // 5 minutes en millisecondes
       isInitialized: false,
+      shouldShowOnboarding: false,
 
       // Cache management actions
       isCacheValid: (cacheType) => {
@@ -285,9 +293,9 @@ export const useAppStore = create<AppStore>()(
             await get().processPendingActions();
             console.log('✅ Confirmation synchronisée avec le cloud');
             
-            // ÉTAPE 5: Rafraîchir les données pour obtenir les informations de confirmation à jour
-            console.log('🔄 Rafraîchissement des données après confirmation...');
-            await get().fetchReports(true);
+            // ÉTAPE 5: Rafraîchir les statistiques persistantes après confirmation
+            console.log('� Synchronisation des statistiques persistantes...');
+            await get().fetchUserStats(true); // Force refresh des stats depuis la DB
             
             // Notification de succès de synchronisation
             get().addNotification({
@@ -330,6 +338,188 @@ export const useAppStore = create<AppStore>()(
             ? { ...state.currentUser, stats: { ...state.currentUser.stats, ...stats } }
             : null,
         })),
+
+      ensureUserInDatabase: async (clerkUser) => {
+        try {
+          if (!clerkUser?.id) {
+            console.error('❌ Aucun utilisateur Clerk fourni');
+            return;
+          }
+
+          // Importer dynamiquement pour éviter les cycles de dépendance
+          const { CloudUserService } = await import('../services/cloudUserService');
+
+          console.log(`🔍 Vérification existence utilisateur: ${clerkUser.id}`);
+
+          // Vérifier si l'utilisateur existe déjà
+          const existingUser = await CloudUserService.getUserProfile(clerkUser.id);
+          
+          if (existingUser) {
+            console.log(`✅ Utilisateur existant trouvé: ${existingUser.id}`);
+            
+            // Mettre à jour le store avec les données existantes
+            set({ 
+              currentUser: {
+                id: existingUser.id,
+                firstName: existingUser.first_name || '',
+                lastName: existingUser.last_name || '',
+                email: existingUser.email,
+                imageUrl: existingUser.image_url,
+                phone: existingUser.phone_number,
+                createdAt: existingUser.created_at,
+                lastLogin: existingUser.updated_at || new Date().toISOString(),
+                stats: get().currentUser?.stats || {
+                  totalReports: 0,
+                  totalConfirmations: 0,
+                  recentReports: 0,
+                  rank: 1,
+                  level: 1,
+                  badges: []
+                }
+              }
+            });
+
+            // Mettre à jour le last_login
+            await CloudUserService.recordUserActivity(clerkUser.id, 'login');
+            return;
+          }
+
+          // Créer le nouvel utilisateur
+          console.log(`➕ Création nouvel utilisateur: ${clerkUser.id}`);
+          
+          const userData = {
+            id: clerkUser.id,
+            first_name: clerkUser.firstName || 'Utilisateur',
+            last_name: clerkUser.lastName || '',
+            email: clerkUser.emailAddresses?.[0]?.emailAddress || '',
+            image_url: clerkUser.imageUrl,
+            phone_number: clerkUser.phoneNumbers?.[0]?.phoneNumber,
+          };
+
+          const newUser = await CloudUserService.createOrUpdateUser(userData);
+          
+          if (newUser) {
+            console.log(`✅ Nouvel utilisateur créé: ${newUser.id}`);
+            
+            // Mettre à jour le store avec le nouvel utilisateur
+            set({ 
+              currentUser: {
+                id: newUser.id,
+                firstName: newUser.first_name || '',
+                lastName: newUser.last_name || '',
+                email: newUser.email,
+                imageUrl: newUser.image_url,
+                phone: newUser.phone_number,
+                createdAt: newUser.created_at,
+                lastLogin: newUser.updated_at || new Date().toISOString(),
+                stats: {
+                  totalReports: 0,
+                  totalConfirmations: 0,
+                  recentReports: 0,
+                  rank: 1,
+                  level: 1,
+                  badges: []
+                }
+              }
+            });
+
+            // Notification de bienvenue
+            get().addNotification({
+              type: 'success',
+              title: 'Bienvenue sur Speero !',
+              message: 'Votre compte a été créé avec succès. Vous pouvez maintenant signaler les problèmes de circulation.',
+              persistent: false
+            });
+          } else {
+            console.error('❌ Échec de la création utilisateur');
+            get().addNotification({
+              type: 'error',
+              title: 'Erreur de synchronisation',
+              message: 'Impossible de créer votre profil. Certaines fonctionnalités peuvent être limitées.',
+              persistent: true
+            });
+          }
+
+        } catch (error) {
+          console.error('❌ Erreur lors de la vérification/création utilisateur:', error);
+          get().addNotification({
+            type: 'warning',
+            title: 'Synchronisation échouée',
+            message: 'Votre profil sera synchronisé dès que possible.',
+            persistent: false
+          });
+        }
+      },
+
+      // Onboarding actions
+      checkOnboardingStatus: async () => {
+        try {
+          const currentUser = get().currentUser;
+          if (!currentUser?.id) {
+            console.log('🔐 Aucun utilisateur connecté pour vérifier l\'onboarding');
+            return false;
+          }
+
+          // Importer le service utilisateur cloud
+          const { CloudUserService } = await import('../services/cloudUserService');
+          
+          // Récupérer le statut d'onboarding depuis la base de données
+          const userProfile = await CloudUserService.getUserProfile(currentUser.id);
+          const hasCompleted = userProfile?.has_completed_onboarding || false;
+          
+          console.log(`🎯 Statut onboarding pour ${currentUser.id}:`, hasCompleted);
+          
+          // Mettre à jour le store
+          set({ shouldShowOnboarding: !hasCompleted });
+          
+          return hasCompleted;
+        } catch (error) {
+          console.error('❌ Erreur lors de la vérification du statut d\'onboarding:', error);
+          // En cas d'erreur, considérer que l'onboarding est nécessaire
+          set({ shouldShowOnboarding: true });
+          return false;
+        }
+      },
+
+      completeOnboarding: async () => {
+        try {
+          const currentUser = get().currentUser;
+          if (!currentUser?.id) {
+            console.error('❌ Aucun utilisateur connecté pour marquer l\'onboarding comme terminé');
+            return;
+          }
+
+          console.log(`✅ Marquage de l'onboarding comme terminé pour ${currentUser.id}`);
+
+          // Importer le service utilisateur cloud
+          const { CloudUserService } = await import('../services/cloudUserService');
+          
+          // Mettre à jour le statut d'onboarding dans la base de données
+          await CloudUserService.completeOnboarding(currentUser.id);
+          
+          // Mettre à jour le store local
+          set({ shouldShowOnboarding: false });
+          
+          console.log('🎉 Onboarding marqué comme terminé');
+          
+          // Notification de bienvenue
+          get().addNotification({
+            type: 'success',
+            title: 'Bienvenue dans Speero !',
+            message: 'Vous êtes maintenant prêt à utiliser toutes les fonctionnalités de l\'application.',
+            persistent: false
+          });
+
+        } catch (error) {
+          console.error('❌ Erreur lors de la finalisation de l\'onboarding:', error);
+          get().addNotification({
+            type: 'warning',
+            title: 'Onboarding terminé',
+            message: 'Le statut sera synchronisé dès que possible.',
+            persistent: false
+          });
+        }
+      },
 
       // Sync actions
       addPendingAction: (actionData) => {
@@ -483,6 +673,27 @@ export const useAppStore = create<AppStore>()(
         }
       },
 
+      fetchAllReports: async (forceRefresh = false): Promise<Report[]> => {
+        try {
+          console.log('☁️ Chargement de TOUS les signalements depuis le serveur...');
+          
+          const state = get();
+          const allReports = await syncService.fetchAllReports(state.currentUser?.id);
+          console.log(`✅ ${allReports.length} signalements globaux récupérés`);
+          
+          // Mettre à jour le store avec tous les signalements si force refresh
+          if (forceRefresh) {
+            set({ reports: allReports });
+            get().updateCacheTimestamp('reports');
+          }
+          
+          return allReports;
+        } catch (error) {
+          console.error('Erreur lors du chargement de tous les signalements:', error);
+          return []; // Retourner un tableau vide en cas d'erreur
+        }
+      },
+
       fetchUserStats: async (forceRefresh = false) => {
         try {
           const currentUser = get().currentUser;
@@ -500,13 +711,36 @@ export const useAppStore = create<AppStore>()(
           }
 
           console.log('☁️ Chargement des statistiques depuis le serveur...');
-          const stats = await syncService.fetchUserStats(currentUser.id);
-          if (stats) {
-            get().updateUserStats(stats);
+          
+          // Importer le service de statistiques persistantes (RLS maintenant désactivé)
+          const { CloudUserStatsService } = await import('../services/cloudUserStatsService');
+          
+          // Récupérer les stats depuis la base de données (avec persistance complète)
+          const cloudStats = await CloudUserStatsService.getUserStats(currentUser.id);
+          
+          if (cloudStats) {
+            // Mettre à jour le store avec les stats persistantes
+            get().updateUserStats({
+              totalReports: cloudStats.totalReports,
+              totalConfirmations: cloudStats.totalConfirmations,
+              recentReports: cloudStats.recentReports,
+              rank: cloudStats.rank,
+              level: cloudStats.level,
+              badges: cloudStats.badges,
+              points: cloudStats.points,
+              streakDays: cloudStats.streakDays
+            });
+            
+            // Mettre à jour l'activité utilisateur (avec persistance)
+            await CloudUserStatsService.updateUserActivity(currentUser.id);
+            
             get().updateCacheTimestamp('userStats');
+            console.log('✅ Statistiques persistantes synchronisées:', cloudStats);
+          } else {
+            console.warn('⚠️ Impossible de récupérer les statistiques persistantes');
           }
         } catch (error) {
-          console.warn('Erreur lors du chargement des statistiques:', error);
+          console.warn('Erreur lors du chargement des statistiques persistantes:', error);
           // En cas d'erreur, on garde les stats existantes sans notification
         }
       },
@@ -515,7 +749,7 @@ export const useAppStore = create<AppStore>()(
         // Force le refresh de toutes les données
         set({ isRefreshing: true });
         try {
-          await get().fetchReports(true);
+          await get().fetchAllReports(true);
           await get().fetchUserStats(true);
           await get().processPendingActions();
         } finally {
@@ -535,6 +769,7 @@ export const useAppStore = create<AppStore>()(
         lastSyncTime: state.lastSyncTime,
         cacheTimestamps: state.cacheTimestamps,
         cacheValidityPeriod: state.cacheValidityPeriod,
+        shouldShowOnboarding: state.shouldShowOnboarding,
       }),
       onRehydrateStorage: () => (state) => {
         // Appelé après la restauration du cache

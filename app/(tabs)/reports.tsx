@@ -6,7 +6,6 @@ import { Alert, SafeAreaView, ScrollView, Text, TouchableOpacity, View } from 'r
 import CloudCreateReportForm from '../../src/components/CloudCreateReportForm';
 import Card from '../../src/components/UI/Card';
 import { useCloudReports } from '../../src/hooks/useCloudReports';
-import { useReportsWithCache } from '../../src/hooks/useSmartCache';
 import { getCategoryDisplayName } from '../../src/utils/categoryUtils';
 import { formatDate } from '../../src/utils/dateUtils';
 import { getSafeAreaStyle } from '../../src/utils/platformUtils';
@@ -16,17 +15,17 @@ export default function Reports() {
   const router = useRouter();
   const [showCreateForm, setShowCreateForm] = useState(false);
   
-  // Hook intelligent pour le cache - évite le loading si cache disponible
+  // Hook pour récupérer SEULEMENT les signalements de l'utilisateur connecté
   const { 
     reports, 
-    isLoading,     // false si cache disponible
-    isRefreshing,  // true pendant sync arrière-plan
-    hasData,       // true dès qu'on a des données
-    refresh 
-  } = useReportsWithCache();
-  
-  // Hook classique pour création (nécessaire pour createReport)
-  const { createReport } = useCloudReports();
+    loading: isLoading,
+    refreshing: isRefreshing, 
+    refresh,
+    createReport
+  } = useCloudReports(); // Sans le filtre allUsers = récupère seulement les signalements de l'utilisateur
+
+  // Calculer hasData basé sur les reports
+  const hasData = reports.length > 0;
 
   const handleReportCreated = async (reportId: string) => {
     setShowCreateForm(false);
@@ -162,7 +161,7 @@ export default function Reports() {
               </View>
               <View className="items-center">
                 <Text className="text-2xl font-bold text-yellow-600">
-                  {reports.filter(r => r.status === 'active').length}
+                  {reports.filter(r => r.status === 'pending').length}
                 </Text>
                 <Text className="text-sm text-gray-600">En cours</Text>
               </View>
@@ -221,10 +220,10 @@ export default function Reports() {
                   <View className="flex-row items-start justify-between mb-3">
                     <View className="flex-1">
                       <Text className="text-gray-900 font-semibold text-base mb-1">
-                        {getCategoryDisplayName(report.category_id || report.type)}
+                        {getCategoryDisplayName(report.category_id)}
                       </Text>
                       <Text className="text-gray-600 text-sm">
-                        Signalement • {report.confirmations} confirmations
+                        Signalement • {report.confirmation_count || 0} confirmations
                       </Text>
                     </View>
                     <View className="flex-row items-center ml-3">
@@ -251,13 +250,13 @@ export default function Reports() {
 
                   <View className="flex-row items-center justify-between">
                     <Text className="text-gray-500 text-xs">
-                      {formatDate(report.createdAt, 'short')}
+                      {formatDate(report.created_at, 'short')}
                     </Text>
                     <TouchableOpacity
                       onPress={() => {
                         Alert.alert(
                           'Détails du signalement',
-                          `ID: ${report.id}\nStatut: ${getStatusLabel(report.status)}\nType: ${report.type}\nCréé le: ${formatDate(report.createdAt, 'datetime')}\nConfirmations: ${report.confirmations}\n\nDescription:\n${report.description}\n\nAdresse:\n${report.address}`
+                          `ID: ${report.id}\nStatut: ${getStatusLabel(report.status)}\nCatégorie: ${getCategoryDisplayName(report.category_id)}\nCréé le: ${formatDate(report.created_at, 'datetime')}\nConfirmations: ${report.confirmation_count || 0}\n\nDescription:\n${report.description}`
                         );
                       }}
                       className="flex-row items-center"

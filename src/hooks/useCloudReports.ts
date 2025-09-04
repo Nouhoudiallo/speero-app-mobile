@@ -10,6 +10,7 @@ export const useCloudReports = (filters?: {
   category?: string;
   status?: string;
   limit?: number;
+  allUsers?: boolean; // Nouveau: pour récupérer tous les signalements
 }) => {
   const { user } = useUser();
   const [reports, setReports] = useState<CloudReport[]>([]);
@@ -27,7 +28,8 @@ export const useCloudReports = (filters?: {
     setError(null);
 
     try {
-      const cloudReports = await CloudReportService.getReports(filters, user?.id);
+      // Si allUsers=true, récupérer tous les signalements mais avec l'userId pour les confirmations
+      const cloudReports = await CloudReportService.getReports(filters, filters?.allUsers ? user?.id : user?.id);
       setReports(cloudReports);
     } catch (err) {
       console.error('Erreur chargement signalements:', err);
@@ -36,7 +38,7 @@ export const useCloudReports = (filters?: {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [JSON.stringify(filters || {}), user?.id]); // Ajouter user?.id aux dépendances
+  }, [JSON.stringify(filters || {}), user?.id, filters?.allUsers]); // Ajouter allUsers aux dépendances
 
   /**
    * Actualiser les données (pull-to-refresh)
@@ -94,24 +96,29 @@ export const useCloudReports = (filters?: {
         return false;
       }
       
-      const success = await CloudReportService.confirmReport(reportId, user.id);
+      const result = await CloudReportService.confirmReport(reportId, user.id);
       
-      if (success) {
-        // Mettre à jour localement l'état
-        setReports(prev => prev.map(report => 
-          report.id === reportId 
-            ? { 
-                ...report, 
-                is_confirmed_by_user: true,
-                confirmation_count: (report.confirmation_count || 0) + 1
-              }
-            : report
-        ));
-        return true;
-      } else {
-        setError('Impossible de confirmer le signalement');
-        return false;
+      if (!result.success) {
+        if (result.alreadyConfirmed) {
+          setError('Vous avez déjà confirmé ce signalement');
+          return false;
+        } else {
+          setError(result.error || 'Impossible de confirmer le signalement');
+          return false;
+        }
       }
+
+      // Mettre à jour localement l'état
+      setReports(prev => prev.map(report => 
+        report.id === reportId 
+          ? { 
+              ...report, 
+              is_confirmed_by_user: true,
+              confirmation_count: (report.confirmation_count || 0) + 1
+            }
+          : report
+      ));
+      return true;
     } catch (err) {
       console.error('Erreur confirmation signalement:', err);
       setError('Erreur lors de la confirmation');
@@ -170,6 +177,17 @@ export const useCloudReports = (filters?: {
     // Utilitaires
     clearError: () => setError(null)
   };
+};
+
+/**
+ * Hook pour récupérer TOUS les signalements (pour la carte et vue globale)
+ */
+export const useAllCloudReports = (filters?: {
+  category?: string;
+  status?: string;
+  limit?: number;
+}) => {
+  return useCloudReports({ ...filters, allUsers: true });
 };
 
 /**

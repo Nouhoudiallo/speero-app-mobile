@@ -24,6 +24,8 @@ export interface UserStats {
   rank: number;
   level: number;
   badges: string[];
+  points?: number; // Nouveau: système de points
+  streakDays?: number; // Nouveau: jours consécutifs d'activité
 }
 
 export interface User {
@@ -33,6 +35,9 @@ export interface User {
   lastName?: string;
   username?: string;
   imageUrl?: string;
+  phone?: string;
+  createdAt?: string;
+  lastLogin?: string;
   stats: UserStats;
 }
 
