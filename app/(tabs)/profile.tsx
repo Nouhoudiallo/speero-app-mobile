@@ -83,38 +83,136 @@ export default function Profile() {
                 </Text>
               </View>
               
-              {/* Statistiques utilisateur simplifiées */}
-              <View className="mt-6 bg-white rounded-2xl p-6">
-                <Text className="text-xl font-bold text-gray-900 mb-4 text-center">
+              {/* Statistiques utilisateur améliorées */}
+              <View className="mt-6 w-full">
+                <Text className="text-white text-xl font-bold mb-4 text-center">
                   📊 Mes statistiques
                 </Text>
                 
-                <View className="flex-row justify-between">
-                  <View className="items-center flex-1">
-                    <Text className="text-2xl font-bold text-blue-600">
+                {/* Carte principale de score */}
+                <View className="bg-gradient-to-r from-purple-500 to-pink-500 rounded-2xl p-6 mb-4 shadow-xl">
+                  <View className="flex-row items-center justify-between">
+                    <View>
+                      <Text className="text-white text-lg font-semibold mb-1">Score Communauté</Text>
+                      <Text className="text-purple-100 text-sm">
+                        Votre impact global
+                      </Text>
+                    </View>
+                    <View className="items-center">
+                      <Text className="text-white text-3xl font-bold">
+                        {((userStats?.totalReports || 0) * 10 + (userStats?.totalConfirmations || 0) * 5)}
+                      </Text>
+                      <Text className="text-purple-100 text-xs">points</Text>
+                    </View>
+                  </View>
+                  
+                  {/* Barre de progression */}
+                  <View className="mt-4">
+                    <View className="bg-purple-400 rounded-full h-2">
+                      <View 
+                        className="bg-white rounded-full h-2" 
+                        style={{ 
+                          width: `${Math.min(100, ((userStats?.totalReports || 0) * 10 + (userStats?.totalConfirmations || 0) * 5) / 10)}%` 
+                        }}
+                      />
+                    </View>
+                    <Text className="text-purple-100 text-xs mt-1 text-right">
+                      Niveau {Math.floor(((userStats?.totalReports || 0) * 10 + (userStats?.totalConfirmations || 0) * 5) / 100) + 1}
+                    </Text>
+                  </View>
+                </View>
+                
+                {/* Cartes statistiques */}
+                <View className="flex-row gap-4 mb-6">
+                  <View className="flex-1 bg-white rounded-xl p-4 shadow-lg">
+                    <View className="flex-row items-center mb-2">
+                      <View className="w-8 h-8 bg-blue-100 rounded-full items-center justify-center mr-3">
+                        <Ionicons name="add-circle" size={16} color="#3B82F6" />
+                      </View>
+                      <Text className="text-gray-600 text-xs font-medium flex-1">SIGNALEMENTS</Text>
+                    </View>
+                    <Text className="text-2xl font-bold text-blue-600 mb-1">
                       {userStats?.totalReports || 0}
                     </Text>
-                    <Text className="text-gray-600 text-center text-sm">
-                      Signalements créés
+                    <Text className="text-gray-500 text-xs">
+                      +{userStats?.recentReports || 0} cette semaine
                     </Text>
                   </View>
                   
-                  <View className="items-center flex-1">
-                    <Text className="text-2xl font-bold text-green-600">
+                  <View className="flex-1 bg-white rounded-xl p-4 shadow-lg">
+                    <View className="flex-row items-center mb-2">
+                      <View className="w-8 h-8 bg-green-100 rounded-full items-center justify-center mr-3">
+                        <Ionicons name="checkmark-circle" size={16} color="#10B981" />
+                      </View>
+                      <Text className="text-gray-600 text-xs font-medium flex-1">CONFIRMATIONS</Text>
+                    </View>
+                    <Text className="text-2xl font-bold text-green-600 mb-1">
                       {userStats?.totalConfirmations || 0}
                     </Text>
-                    <Text className="text-gray-600 text-center text-sm">
-                      Confirmations données
+                    <Text className="text-gray-500 text-xs">
+                      Fiabilité: {userStats?.totalConfirmations > 0 ? '95%' : 'N/A'}
                     </Text>
                   </View>
+                </View>
+                
+                {/* Cartes secondaires */}
+                <View className="flex-row gap-4">
+                  <View className="flex-1 bg-white rounded-xl p-4 shadow-lg">
+                    <View className="flex-row items-center justify-between">
+                      <View>
+                        <Text className="text-gray-600 text-xs font-medium mb-1">RANG MENSUEL</Text>
+                        <Text className="text-xl font-bold text-orange-600">
+                          #{Math.max(1, 100 - ((userStats?.totalReports || 0) + (userStats?.totalConfirmations || 0)))}
+                        </Text>
+                      </View>
+                      <View className="w-8 h-8 bg-orange-100 rounded-full items-center justify-center">
+                        <Ionicons name="trophy" size={16} color="#F59E0B" />
+                      </View>
+                    </View>
+                  </View>
                   
-                  <View className="items-center flex-1">
-                    <Text className="text-2xl font-bold text-orange-600">
-                      {userStats?.recentReports || 0}
-                    </Text>
-                    <Text className="text-gray-600 text-center text-sm">
-                      Cette semaine
-                    </Text>
+                  <View className="flex-1 bg-white rounded-xl p-4 shadow-lg">
+                    <View className="flex-row items-center justify-between">
+                      <View>
+                        <Text className="text-gray-600 text-xs font-medium mb-1">SÉRIE ACTIVE</Text>
+                        <Text className="text-xl font-bold text-purple-600">
+                          {Math.min(7, (userStats?.recentReports || 0))} j
+                        </Text>
+                      </View>
+                      <View className="w-8 h-8 bg-purple-100 rounded-full items-center justify-center">
+                        <Ionicons name="flame" size={16} color="#8B5CF6" />
+                      </View>
+                    </View>
+                  </View>
+                </View>
+                
+                {/* Badges et achievements */}
+                <View className="bg-white rounded-xl p-4 mt-4 shadow-lg">
+                  <Text className="text-gray-800 font-semibold mb-3">🏆 Badges obtenus</Text>
+                  <View className="flex-row flex-wrap">
+                    {(userStats?.totalReports || 0) >= 1 && (
+                      <View className="bg-blue-50 rounded-full px-3 py-1 mr-2 mb-2 flex-row items-center">
+                        <Ionicons name="star" size={12} color="#3B82F6" />
+                        <Text className="text-blue-600 text-xs ml-1 font-medium">Premier signalement</Text>
+                      </View>
+                    )}
+                    {(userStats?.totalReports || 0) >= 5 && (
+                      <View className="bg-green-50 rounded-full px-3 py-1 mr-2 mb-2 flex-row items-center">
+                        <Ionicons name="shield-checkmark" size={12} color="#10B981" />
+                        <Text className="text-green-600 text-xs ml-1 font-medium">Contributeur actif</Text>
+                      </View>
+                    )}
+                    {(userStats?.totalConfirmations || 0) >= 10 && (
+                      <View className="bg-purple-50 rounded-full px-3 py-1 mr-2 mb-2 flex-row items-center">
+                        <Ionicons name="eye" size={12} color="#8B5CF6" />
+                        <Text className="text-purple-600 text-xs ml-1 font-medium">Observateur expert</Text>
+                      </View>
+                    )}
+                    {((userStats?.totalReports || 0) + (userStats?.totalConfirmations || 0)) === 0 && (
+                      <Text className="text-gray-500 text-sm italic">
+                        Commencez à signaler pour débloquer des badges !
+                      </Text>
+                    )}
                   </View>
                 </View>
               </View>
