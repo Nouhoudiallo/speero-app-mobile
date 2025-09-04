@@ -81,12 +81,13 @@ export class CloudReportService {
   }
 
   /**
-   * Récupérer tous les signalements depuis Supabase
+   * Récupérer les signalements depuis Supabase - FILTRÉS PAR UTILISATEUR
    */
   static async getReports(filters?: {
     category?: string;
     status?: string;
     limit?: number;
+    allUsers?: boolean; // Nouveau: permet de récupérer tous les signalements si spécifié
   }, userId?: string): Promise<CloudReport[]> {
     try {
       console.log('☁️ Récupération signalements cloud...');
@@ -95,6 +96,12 @@ export class CloudReportService {
         .from('reports')
         .select('*')
         .order('created_at', { ascending: false });
+
+      // FILTRAGE PAR UTILISATEUR - CRITIQUE POUR LA SÉCURITÉ
+      if (userId && !filters?.allUsers) {
+        console.log(`🔒 Filtrage par utilisateur: ${userId}`);
+        query = query.eq('user_id', userId);
+      }
 
       if (filters?.category) {
         query = query.eq('category_id', filters.category);
@@ -150,7 +157,7 @@ export class CloudReportService {
         })
       );
 
-      console.log(`✅ ${reportsWithConfirmation.length} signalements récupérés`);
+      console.log(`✅ ${reportsWithConfirmation.length} signalements récupérés (utilisateur: ${userId ? 'filtré' : 'tous'})`);
       return reportsWithConfirmation;
     } catch (error) {
       console.error('❌ Erreur récupération signalements:', error);
@@ -159,15 +166,37 @@ export class CloudReportService {
   }
 
   /**
+   * Récupérer TOUS les signalements (pour la carte et vue globale)
+   */
+  static async getAllReports(filters?: {
+    category?: string;
+    status?: string;
+    limit?: number;
+  }, userId?: string): Promise<CloudReport[]> {
+    try {
+      console.log('☁️ Récupération de TOUS les signalements...');
+      // Passer userId pour obtenir les informations de confirmation même pour tous les signalements
+      return await this.getReports({ ...filters, allUsers: true }, userId);
+    } catch (error) {
+      console.error('❌ Erreur récupération signalements globaux:', error);
+      return [];
+    }
+  }
+
+  /**
    * Confirmer un signalement directement dans Supabase
    */
-  static async confirmReport(reportId: string, userId: string): Promise<boolean> {
+  static async confirmReport(reportId: string, userId: string): Promise<{
+    success: boolean;
+    alreadyConfirmed?: boolean;
+    error?: string;
+  }> {
     try {
       console.log(`☁️ Service: Confirmation signalement cloud: ${reportId} par ${userId}`);
 
       if (!userId) {
         console.error('❌ ID utilisateur requis');
-        return false;
+        return { success: false, error: 'ID utilisateur requis' };
       }
 
       // Vérifier si déjà confirmé
@@ -180,7 +209,7 @@ export class CloudReportService {
 
       if (existingConfirmation) {
         console.log(`⚠️ Service: Utilisateur ${userId} a déjà confirmé le signalement ${reportId}`);
-        return false; // Retourner false si déjà confirmé
+        return { success: false, alreadyConfirmed: true };
       }
 
       // Insérer la confirmation
@@ -195,14 +224,14 @@ export class CloudReportService {
 
       if (error) {
         console.error('❌ Erreur confirmation:', error);
-        return false;
+        return { success: false, error: error.message };
       }
 
       console.log(`✅ Signalement confirmé: ${reportId}`);
-      return true;
+      return { success: true };
     } catch (error) {
       console.error('❌ Erreur confirmation signalement:', error);
-      return false;
+      return { success: false, error: error instanceof Error ? error.message : 'Erreur inconnue' };
     }
   }
 

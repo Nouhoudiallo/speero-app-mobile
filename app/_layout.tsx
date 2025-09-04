@@ -3,8 +3,12 @@ import { tokenCache } from "@clerk/clerk-expo/token-cache";
 import { Stack } from "expo-router";
 import "../global.css";
 import "../src/config/reanimated";
+import { useUserSync } from "../src/hooks/useUserSync";
 
 function AppContent() {
+  // Hook pour synchroniser automatiquement l'utilisateur avec la base de données
+  useUserSync();
+
   return (
     <>
       <Stack>

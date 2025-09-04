@@ -4,6 +4,7 @@ import { Link, useRouter } from 'expo-router'
 import { Activity, AlertTriangle, CheckCircle, Clock, MapPin, TrendingUp, Users } from 'lucide-react-native'
 import { useMemo } from 'react'
 import { Alert, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native'
+import { useAllCloudReports } from '../../src/hooks/useCloudReports'
 import { useReportsWithCache, useUserStatsWithCache } from '../../src/hooks/useSmartCache'
 import { formatRelativeTime } from '../../src/utils/dateUtils'
 
@@ -11,14 +12,22 @@ export default function Page() {
   const { user } = useUser()
   const router = useRouter()
 
-  // Utiliser le store centralisé avec cache intelligent
+  // Utiliser le store centralisé avec cache intelligent - SIGNALEMENTS DE L'UTILISATEUR
   const { 
-    reports, 
-    isLoading, 
-    isRefreshing, 
-    hasData, 
-    refresh 
+    reports: userReports, 
+    isLoading: isUserReportsLoading, 
+    isRefreshing: isUserReportsRefreshing, 
+    hasData: hasUserData, 
+    refresh: refreshUserReports 
   } = useReportsWithCache();
+  
+  // Hook pour récupérer TOUS les signalements récents pour la section "Trafic en temps réel"
+  const {
+    reports: allReports,
+    loading: isAllReportsLoading,
+    refreshing: isAllReportsRefreshing,
+    refresh: refreshAllReports
+  } = useAllCloudReports({ limit: 10, status: 'pending' });
   
   // Statistiques utilisateur depuis le store
   const {
@@ -26,9 +35,9 @@ export default function Page() {
     isStatsLoading,
   } = useUserStatsWithCache();
 
-  // Calculer les statistiques globales depuis les signalements du store
-  const globalStats = useMemo(() => {
-    if (!reports.length) {
+  // Calculer les statistiques DE L'UTILISATEUR depuis ses signalements
+  const userGlobalStats = useMemo(() => {
+    if (!userReports.length) {
       return {
         activeReports: 0,
         totalConfirmations: 0,
@@ -37,69 +46,65 @@ export default function Page() {
       };
     }
 
-    console.log('📊 Calcul des stats globales:', reports.length, 'signalements');
+    console.log('📊 Calcul des stats utilisateur:', userReports.length, 'signalements');
 
-    // Calculer les statistiques en incluant les signalements locaux
-    const activeReports = reports.filter(r => 
+    // Calculer les statistiques en incluant seulement les signalements de l'utilisateur
+    const activeReports = userReports.filter(r => 
       r.status === 'active' || r.status === 'pending' || r.status === 'confirmed' || (r.isLocal && !r.status)
     ).length;
     
-    const resolvedReports = reports.filter(r => r.status === 'resolved').length;
-    const totalConfirmations = reports.reduce((sum, r) => sum + r.confirmations, 0);
+    const resolvedReports = userReports.filter(r => r.status === 'resolved').length;
+    const totalConfirmations = userReports.reduce((sum, r) => sum + r.confirmations, 0);
     
-    console.log(`📈 Stats: ${activeReports} actifs, ${resolvedReports} résolus, ${totalConfirmations} confirmations`);
+    console.log(`📈 Stats utilisateur: ${activeReports} actifs, ${resolvedReports} résolus, ${totalConfirmations} confirmations`);
 
     return {
       activeReports,
       totalConfirmations,
       resolvedReports,
-      totalReports: reports.length,
+      totalReports: userReports.length,
     };
-  }, [reports]);
+  }, [userReports]);
 
-  // Filtrer les signalements récents pour la page d'accueil
+  // Filtrer les signalements récents GLOBAUX pour la page d'accueil
   const recentTraffic = useMemo(() => {
-    if (!reports.length) return [];
+    if (!allReports.length) return [];
 
-    console.log('🔍 Filtrage des signalements pour la page d\'accueil:', reports.length);
+    console.log('🔍 Filtrage des signalements globaux pour la page d\'accueil:', allReports.length);
     
-    // Prendre les 5 signalements les plus récents et actifs (ou locaux sans statut défini)
-    const filtered = reports
+    // Prendre les 5 signalements les plus récents et actifs de TOUS les utilisateurs
+    const filtered = allReports
       .filter(report => {
-        // Inclure les signalements actifs, pending OU les signalements locaux (qui n'ont pas encore de statut défini)
-        const isActive = report.status === 'active';
-        const isPending = report.status === 'pending';
-        const isConfirmed = report.status === 'confirmed';
-        const isLocalPending = report.isLocal && !report.status;
-        const shouldInclude = isActive || isPending || isConfirmed || isLocalPending;
+        // Inclure les signalements actifs, pending OU confirmés
+        const isActive = report.status === 'pending' || report.status === 'confirmed';
         
-        console.log(`📋 Signalement ${report.id}: status=${report.status}, isLocal=${report.isLocal}, inclus=${shouldInclude}`);
+        console.log(`📋 Signalement global ${report.id}: status=${report.status}, inclus=${isActive}`);
         
-        return shouldInclude;
+        return isActive;
       })
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, 5)
       .map(report => ({
         id: report.id,
-        location: report.address || report.description || `Signalement ${report.type}`,
+        location: report.title || report.description || `Signalement ${report.category_id}`,
         severity: "Moyen", // Par défaut, adaptable selon vos besoins
-        time: formatRelativeTime(report.createdAt),
-        reports: report.confirmations,
-        status: report.status || (report.isLocal ? 'pending' : 'active'),
-        type: report.type,
+        time: formatRelativeTime(report.created_at),
+        reports: report.confirmation_count || 0,
+        status: report.status,
+        type: report.category_id,
         coordinates: {
           latitude: report.latitude,
           longitude: report.longitude
         }
       }));
 
-    console.log(`✅ ${filtered.length} signalements filtrés pour affichage`);
+    console.log(`✅ ${filtered.length} signalements globaux filtrés pour affichage`);
     return filtered;
-  }, [reports]);
+  }, [allReports]);
 
-  // Statistiques dynamiques basées sur les statistiques globales du store
+  // Statistiques dynamiques basées sur les statistiques DE L'UTILISATEUR
   const trafficStats = useMemo(() => {
-    if (isLoading && !hasData) {
+    if (isUserReportsLoading && !hasUserData) {
       return [
         { label: "Chargement...", value: "...", icon: "hourglass", color: "bg-gray-500" },
         { label: "Chargement...", value: "...", icon: "hourglass", color: "bg-gray-500" },
@@ -108,36 +113,46 @@ export default function Page() {
       ];
     }
 
-    // Calculer les zones uniques approximatives basées sur les signalements actifs
-    const estimatedZones = Math.max(Math.floor(globalStats.activeReports / 3), 1);
+    // Calculer les zones uniques approximatives basées sur les signalements actifs DE L'UTILISATEUR
+    const estimatedZones = Math.max(Math.floor(userGlobalStats.activeReports / 3), 1);
 
     return [
       { 
-        label: "Signalements actifs", 
-        value: globalStats.activeReports.toString(), 
+        label: "Mes signalements actifs", 
+        value: userGlobalStats.activeReports.toString(), 
         icon: "warning",
         color: "bg-red-500"
       },
       { 
-        label: "Zones surveillées", 
+        label: "Mes zones surveillées", 
         value: estimatedZones.toString(), 
         icon: "map",
         color: "bg-blue-500"
       },
       { 
-        label: "Confirmations", 
-        value: globalStats.totalConfirmations.toString(), 
+        label: "Mes confirmations", 
+        value: (userStats?.totalConfirmations || 0).toString(), 
         icon: "checkmark-circle",
         color: "bg-green-500"
       },
       { 
-        label: "Résolus", 
-        value: globalStats.resolvedReports.toString(), 
+        label: "Mes résolus", 
+        value: userGlobalStats.resolvedReports.toString(), 
         icon: "checkmark-done",
         color: "bg-purple-500"
       },
     ];
-  }, [globalStats, isLoading, hasData]);
+  }, [userGlobalStats, isUserReportsLoading, hasUserData, userStats]);
+
+  // Fonction de refresh combinée
+  const handleRefresh = async () => {
+    await Promise.all([
+      refreshUserReports(),
+      refreshAllReports()
+    ]);
+  };
+
+  const isRefreshing = isUserReportsRefreshing || isAllReportsRefreshing;
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {
@@ -176,7 +191,7 @@ export default function Page() {
       className="flex-1 bg-gray-50" 
       showsVerticalScrollIndicator={false}
       refreshControl={
-        <RefreshControl refreshing={isRefreshing} onRefresh={refresh} />
+        <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
       }
     >
       {/* Header amélioré avec statistiques utilisateur */}
@@ -270,7 +285,7 @@ export default function Page() {
             </View>
           </View>
           
-          {isLoading ? (
+          {isAllReportsLoading ? (
             <View className="items-center py-8">
               <View className="flex-row items-center">
                 <Activity color="#3B82F6" size={20} />
@@ -284,11 +299,11 @@ export default function Page() {
                 Aucun signalement actif
               </Text>
               <Text className="text-gray-400 text-center mt-2">
-                {globalStats.totalReports > 0 
+                {userGlobalStats.totalReports > 0 
                   ? "Circulation fluide dans la région"
                   : "Soyez le premier à signaler un problème de circulation"}
               </Text>
-              {globalStats.totalReports === 0 && (
+              {userGlobalStats.totalReports === 0 && (
                 <TouchableOpacity
                   className="bg-blue-500 px-6 py-3 rounded-xl mt-4"
                   onPress={() => router.push('/reports')}

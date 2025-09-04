@@ -6,13 +6,25 @@ import { SupabaseService } from './supabaseService';
 
 export interface CloudUser {
   id: string;
-  firstName: string;
-  lastName: string;
   email: string;
-  avatar_url?: string;
-  phone?: string;
+  first_name?: string;
+  last_name?: string;
+  image_url?: string;
+  phone_number?: string;
+  username?: string;
+  points?: number;
+  level?: number;
+  experience?: number;
+  bio?: string;
+  date_of_birth?: string;
+  gender?: string;
+  city?: string;
+  country?: string;
+  has_completed_onboarding?: boolean;
   created_at: string;
-  last_login?: string;
+  updated_at: string;
+  device_id?: string;
+  platform?: string;
 }
 
 export interface UserStats {
@@ -31,39 +43,44 @@ export class CloudUserService {
    */
   static async createOrUpdateUser(userData: {
     id: string;
-    firstName: string;
-    lastName: string;
     email: string;
-    avatar_url?: string;
-    phone?: string;
-  }): Promise<CloudUser | null> {
+    first_name?: string;
+    last_name?: string;
+    image_url?: string;
+    phone_number?: string;
+    username?: string;
+  }): Promise<CloudUser> {
     try {
-      console.log('☁️ Création/MAJ utilisateur cloud...');
-
-      const { data, error } = await this.supabase
+      console.log('[CloudUserService] Creating/updating user:', userData);
+      
+      const { data, error } = await CloudUserService.supabase
         .from('users')
         .upsert({
           id: userData.id,
-          firstName: userData.firstName,
-          lastName: userData.lastName,
           email: userData.email,
-          avatar_url: userData.avatar_url,
-          phone: userData.phone,
-          last_login: new Date().toISOString()
+          first_name: userData.first_name,
+          last_name: userData.last_name,
+          image_url: userData.image_url,
+          phone_number: userData.phone_number,
+          username: userData.username,
+          updated_at: new Date().toISOString()
+        }, { 
+          onConflict: 'id',
+          ignoreDuplicates: false 
         })
         .select()
         .single();
 
       if (error) {
-        console.error('❌ Erreur création utilisateur:', error);
-        return null;
+        console.error('[CloudUserService] Error creating/updating user:', error);
+        throw error;
       }
 
-      console.log('✅ Utilisateur créé/mis à jour:', data.id);
-      return data as CloudUser;
+      console.log('[CloudUserService] User created/updated successfully:', data);
+      return data;
     } catch (error) {
-      console.error('❌ Erreur création utilisateur:', error);
-      return null;
+      console.error('[CloudUserService] Failed to create/update user:', error);
+      throw error;
     }
   }
 
@@ -74,7 +91,7 @@ export class CloudUserService {
     try {
       console.log(`☁️ Récupération profil utilisateur: ${userId}`);
 
-      const { data, error } = await this.supabase
+      const { data, error } = await CloudUserService.supabase
         .from('users')
         .select('*')
         .eq('id', userId)
@@ -99,7 +116,7 @@ export class CloudUserService {
     try {
       console.log(`☁️ Mise à jour profil utilisateur: ${userId}`);
 
-      const { error } = await this.supabase
+      const { error } = await CloudUserService.supabase
         .from('users')
         .update({
           ...updates,
@@ -128,20 +145,20 @@ export class CloudUserService {
       console.log(`☁️ Récupération statistiques utilisateur: ${userId}`);
 
       // Récupérer les informations de base
-      const { data: user } = await this.supabase
+      const { data: user } = await CloudUserService.supabase
         .from('users')
         .select('created_at, last_login')
         .eq('id', userId)
         .single();
 
       // Compter les signalements de l'utilisateur
-      const { count: totalReports } = await this.supabase
+      const { count: totalReports } = await CloudUserService.supabase
         .from('reports')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', userId);
 
       // Compter les confirmations de l'utilisateur
-      const { count: totalConfirmations } = await this.supabase
+      const { count: totalConfirmations } = await CloudUserService.supabase
         .from('report_confirmations')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', userId);
@@ -150,7 +167,7 @@ export class CloudUserService {
       const weekAgo = new Date();
       weekAgo.setDate(weekAgo.getDate() - 7);
       
-      const { count: recentReports } = await this.supabase
+      const { count: recentReports } = await CloudUserService.supabase
         .from('reports')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', userId)
@@ -176,7 +193,7 @@ export class CloudUserService {
     try {
       console.log('☁️ Récupération utilisateurs actifs...');
 
-      const { data, error } = await this.supabase
+      const { data, error } = await CloudUserService.supabase
         .from('users')
         .select('*')
         .order('last_login', { ascending: false })
@@ -202,7 +219,7 @@ export class CloudUserService {
       console.log(`☁️ Suppression utilisateur: ${userId}`);
 
       // Les suppressions en cascade sont gérées par les contraintes de la DB
-      const { error } = await this.supabase
+      const { error } = await CloudUserService.supabase
         .from('users')
         .delete()
         .eq('id', userId);
@@ -226,7 +243,7 @@ export class CloudUserService {
   static async recordUserActivity(userId: string, activityType: 'login' | 'report_created' | 'report_confirmed' | 'profile_updated'): Promise<void> {
     try {
       // Mettre à jour simplement le last_login pour toute activité
-      await this.supabase
+      await CloudUserService.supabase
         .from('users')
         .update({ last_login: new Date().toISOString() })
         .eq('id', userId);
@@ -242,13 +259,64 @@ export class CloudUserService {
    */
   static async getCurrentUser(): Promise<CloudUser | null> {
     try {
-      const { data: { user } } = await this.supabase.auth.getUser();
+      const { data: { user } } = await CloudUserService.supabase.auth.getUser();
       if (!user) return null;
 
       return await this.getUserProfile(user.id);
     } catch (error) {
       console.error('❌ Erreur récupération utilisateur actuel:', error);
       return null;
+    }
+  }
+
+  /**
+   * Marquer l'onboarding comme terminé pour un utilisateur
+   */
+  static async completeOnboarding(userId: string): Promise<boolean> {
+    try {
+      console.log(`🎯 Marquage onboarding terminé: ${userId}`);
+
+      const { error } = await CloudUserService.supabase
+        .from('users')
+        .update({ 
+          has_completed_onboarding: true,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', userId);
+
+      if (error) {
+        console.error('❌ Erreur marquage onboarding:', error);
+        return false;
+      }
+
+      console.log('✅ Onboarding marqué comme terminé');
+      return true;
+    } catch (error) {
+      console.error('❌ Erreur marquage onboarding:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Vérifier si un utilisateur a terminé son onboarding
+   */
+  static async hasCompletedOnboarding(userId: string): Promise<boolean> {
+    try {
+      const { data, error } = await CloudUserService.supabase
+        .from('users')
+        .select('has_completed_onboarding')
+        .eq('id', userId)
+        .single();
+
+      if (error) {
+        console.error('❌ Erreur vérification onboarding:', error);
+        return false;
+      }
+
+      return data?.has_completed_onboarding || false;
+    } catch (error) {
+      console.error('❌ Erreur vérification onboarding:', error);
+      return false;
     }
   }
 }

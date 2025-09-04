@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, MapPin, Repeat2, Users } from 'lucide-react-nat
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, Animated, Dimensions, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { WebView } from 'react-native-webview'
-import { useReportsWithCache } from '../../src/hooks/useSmartCache'
+import { useAllCloudReports } from '../../src/hooks/useCloudReports'
 import { useAppStore } from '../../src/store/appStore'
 import { getCategoryDisplayName } from '../../src/utils/categoryUtils'
 import { formatRelativeTime } from '../../src/utils/dateUtils'
@@ -36,13 +36,13 @@ export default function Carte() {
   const [confirmingReport, setConfirmingReport] = useState<string | null>(null) // Pour désactiver le bouton pendant la confirmation
   const screenHeight = Dimensions.get('window').height
   
-  // Utiliser le store centralisé avec cache intelligent
+  // Utiliser le hook pour récupérer TOUS les signalements (pour la carte)
   const { 
     reports: dbReports, 
-    isLoading, 
-    isRefreshing, 
+    loading: isLoading, 
+    refreshing: isRefreshing, 
     refresh 
-  } = useReportsWithCache();
+  } = useAllCloudReports();
 
   // Fonction pour convertir les signalements de la DB en format TrafficReport
   const convertToTrafficReports = (dbReports: any[]): TrafficReport[] => {
@@ -54,9 +54,9 @@ export default function Carte() {
         // Debug: Afficher la structure complète du report
         console.log('🔍 Structure report complète:', JSON.stringify(report, null, 2));
         
-                // UTILISER LES DONNÉES DIRECTES comme la page d'accueil
-        // Le champ confirmations vient déjà du store avec les bonnes valeurs
-        const confirmationCount = report.confirmations || 0;
+                // UTILISER LE MÊME CHAMP QUE LA PAGE D'ACCUEIL
+        // Le champ confirmation_count vient directement de Supabase avec les bonnes valeurs
+        const confirmationCount = report.confirmation_count || 0;
         const isConfirmedByUser = report.is_confirmed_by_user || false;
         
         console.log(`📊 Report ${report.id}: Confirmations=${confirmationCount}, isConfirmedByUser=${isConfirmedByUser}`);
@@ -209,10 +209,14 @@ export default function Carte() {
               // Fermer le popup
               setSelectedReport(null);
               
+              // Rafraîchir les données depuis le serveur pour obtenir les confirmations à jour
+              console.log('🔄 Rafraîchissement des données après confirmation...');
+              await refresh();
+              
               // Forcer un re-render pour afficher les nouvelles données
               setRefreshTrigger(prev => prev + 1);
               
-              console.log('✅ Confirmation terminée avec succès');
+              console.log('✅ Confirmation terminée avec succès et données rafraîchies');
               
             } catch (error) {
               console.error('Erreur lors de la confirmation:', error);

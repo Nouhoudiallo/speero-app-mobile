@@ -14,6 +14,7 @@ export const useSmartDataLoading = () => {
     currentUser,
     isCacheValid,
     fetchReports,
+    fetchAllReports,
     fetchUserStats,
     initializeFromCache,
   } = useAppStore();
@@ -26,10 +27,10 @@ export const useSmartDataLoading = () => {
         return;
       }
 
-      // Charger les signalements si pas en cache ou cache expiré
+      // Charger TOUS les signalements si pas en cache ou cache expiré
       if (reports.length === 0 || !isCacheValid('reports')) {
-        console.log('🔄 Chargement initial des signalements');
-        await fetchReports();
+        console.log('🔄 Chargement initial de tous les signalements');
+        await fetchAllReports(true);
       }
 
       // Charger les stats utilisateur si nécessaire
@@ -87,17 +88,18 @@ export const useReportsWithCache = () => {
     isRefreshing,
     isCacheValid,
     fetchReports,
+    fetchAllReports,
     isInitialized,
   } = useAppStore();
 
   const refreshReports = async () => {
-    await fetchReports(true); // Force refresh
+    await fetchAllReports(true); // Force refresh de tous les signalements
   };
 
   useEffect(() => {
     if (isInitialized && !isCacheValid('reports')) {
-      console.log('🔄 Refresh automatique des signalements');
-      fetchReports(false); // Pas de force refresh, utilise la logique de cache
+      console.log('🔄 Refresh automatique des signalements (tous)');
+      refreshReports(); // Utiliser la nouvelle fonction pour récupérer tous les signalements
     }
   }, [isInitialized]);
 
