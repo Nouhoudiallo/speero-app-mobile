@@ -2,6 +2,7 @@
  * Service de signalements 100% Cloud avec Supabase
  * Plus de stockage local - tout passe par Supabase directement
  */
+import { getCategoryNumericId, getCategoryStringId } from '../utils/categoryUtils';
 import { SupabaseService } from './supabaseService';
 
 export interface CloudReport {
@@ -56,7 +57,7 @@ export class CloudReportService {
         .insert({
           title: reportData.title,
           description: reportData.description,
-          category_id: reportData.category_id,
+          category_id: getCategoryNumericId(reportData.category_id), // Convertir vers ID numérique
           user_id: userId,
           latitude: reportData.latitude,
           longitude: reportData.longitude,
@@ -142,6 +143,7 @@ export class CloudReportService {
 
           return {
             ...report,
+            category_id: getCategoryStringId(report.category_id), // Convertir l'ID numérique en string
             confirmation_count,
             is_confirmed_by_user
           } as CloudReport;
@@ -161,7 +163,7 @@ export class CloudReportService {
    */
   static async confirmReport(reportId: string, userId: string): Promise<boolean> {
     try {
-      console.log(`☁️ Confirmation signalement cloud: ${reportId}`);
+      console.log(`☁️ Service: Confirmation signalement cloud: ${reportId} par ${userId}`);
 
       if (!userId) {
         console.error('❌ ID utilisateur requis');
@@ -177,8 +179,8 @@ export class CloudReportService {
         .single();
 
       if (existingConfirmation) {
-        console.log('⚠️ Signalement déjà confirmé');
-        return true;
+        console.log(`⚠️ Service: Utilisateur ${userId} a déjà confirmé le signalement ${reportId}`);
+        return false; // Retourner false si déjà confirmé
       }
 
       // Insérer la confirmation

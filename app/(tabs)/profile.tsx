@@ -1,17 +1,50 @@
 import { useAuth, useUser } from "@clerk/clerk-expo";
 import { Ionicons } from '@expo/vector-icons';
 import { Link, Redirect } from "expo-router";
-import React from "react";
+import React, { useEffect } from "react";
 import { ActivityIndicator, Alert, Image, SafeAreaView, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { useCloudUserStats } from "../../src/hooks/useCloudReports";
+import NotificationOverlay from "../../src/components/NotificationOverlay";
+import SyncStatusIndicator from "../../src/components/SyncStatusIndicator";
+import { useUserProfile } from "../../src/hooks/useAppStore";
+import { useUserStatsWithCache } from "../../src/hooks/useSmartCache";
 import { getSafeAreaStyle } from "../../src/utils/platformUtils";
 
 export default function Profile() {
   const { signOut } = useAuth();
-  const { user, isLoaded, isSignedIn } = useUser();
-  const { stats: userStats, loading: isStatsLoading } = useCloudUserStats();
+  const { user: clerkUser, isLoaded, isSignedIn } = useUser();
+  const { user: appUser, actions } = useUserProfile();
+  
+  // Hook intelligent pour les stats - évite le loading si cache disponible
+  const {
+    stats,
+    isStatsLoading,
+    isStatsValid,
+  } = useUserStatsWithCache();
 
-  if (!isLoaded || isStatsLoading) {
+  // Synchroniser l'utilisateur Clerk avec le store
+  useEffect(() => {
+    if (clerkUser && isSignedIn) {
+      actions.setUser({
+        id: clerkUser.id,
+        email: clerkUser.primaryEmailAddress?.emailAddress || '',
+        firstName: clerkUser.firstName || undefined,
+        lastName: clerkUser.lastName || undefined,
+        username: clerkUser.username || undefined,
+        imageUrl: clerkUser.imageUrl || undefined,
+        stats: stats || {
+          totalReports: 0,
+          totalConfirmations: 0,
+          recentReports: 0,
+          rank: 0,
+          level: 1,
+          badges: [],
+        },
+      });
+      // Plus besoin d'appeler fetchStats ici car useUserStatsWithCache s'en charge
+    }
+  }, [clerkUser, isSignedIn, stats]);
+
+  if (!isLoaded) {
     return (
       <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center">
         <ActivityIndicator size="large" color="#3B82F6" />
@@ -20,7 +53,7 @@ export default function Profile() {
     );
   }
 
-  if (!user) {
+  if (!clerkUser) {
     return <Redirect href={"/sign-in"} />;
   }
 
@@ -47,6 +80,9 @@ export default function Profile() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50" style={getSafeAreaStyle()}>
+      <NotificationOverlay />
+      <SyncStatusIndicator />
+      
       {isSignedIn ? (
         <ScrollView showsVerticalScrollIndicator={false}>
           {/* Header avec gradient */}
@@ -58,7 +94,7 @@ export default function Profile() {
               <View className="relative mb-4">
                 <View className="w-28 h-28 rounded-full bg-white p-1 shadow-xl">
                   <Image
-                    source={{ uri: user?.imageUrl || 'https://via.placeholder.com/112/CCCCCC/FFFFFF?text=User' }}
+                    source={{ uri: clerkUser?.imageUrl || 'https://via.placeholder.com/112/CCCCCC/FFFFFF?text=User' }}
                     className="w-full h-full rounded-full"
                     style={{ resizeMode: 'cover' }}
                   />
@@ -70,24 +106,29 @@ export default function Profile() {
               
               {/* Informations utilisateur */}
               <Text className="text-white text-xl font-bold mb-1">
-                {user?.firstName && user?.lastName 
-                  ? `${user.firstName} ${user.lastName}` 
-                  : user?.fullName || "Utilisateur"}
+                {clerkUser?.firstName && clerkUser?.lastName 
+                  ? `${clerkUser.firstName} ${clerkUser.lastName}` 
+                  : clerkUser?.fullName || "Utilisateur"}
               </Text>
               <Text className="text-blue-200 text-base mb-2">
-                {user?.primaryEmailAddress?.emailAddress}
+                {clerkUser?.primaryEmailAddress?.emailAddress}
               </Text>
               <View className="bg-blue-500 px-4 py-2 rounded-full">
                 <Text className="text-white text-sm font-medium">
-                  @{user?.username || "utilisateur"}
+                  @{clerkUser?.username || "utilisateur"}
                 </Text>
               </View>
               
-              {/* Statistiques utilisateur améliorées */}
+              {/* Statistiques utilisateur améliorées avec cache intelligent */}
               <View className="mt-6 w-full">
-                <Text className="text-white text-xl font-bold mb-4 text-center">
-                  📊 Mes statistiques
-                </Text>
+                <View className="flex-row items-center justify-center mb-4">
+                  <Text className="text-white text-xl font-bold text-center">
+                    📊 Mes statistiques
+                  </Text>
+                  {!isStatsValid && !isStatsLoading && (
+                    <View className="ml-2 w-2 h-2 bg-yellow-400 rounded-full animate-pulse" />
+                  )}
+                </View>
                 
                 {/* Carte principale de score */}
                 <View className="bg-gradient-to-r from-purple-500 to-pink-500 rounded-2xl p-6 mb-4 shadow-xl">
@@ -100,7 +141,7 @@ export default function Profile() {
                     </View>
                     <View className="items-center">
                       <Text className="text-white text-3xl font-bold">
-                        {((userStats?.totalReports || 0) * 10 + (userStats?.totalConfirmations || 0) * 5)}
+                        {((stats?.totalReports || 0) * 10 + (stats?.totalConfirmations || 0) * 5)}
                       </Text>
                       <Text className="text-purple-100 text-xs">points</Text>
                     </View>
@@ -112,12 +153,12 @@ export default function Profile() {
                       <View 
                         className="bg-white rounded-full h-2" 
                         style={{ 
-                          width: `${Math.min(100, ((userStats?.totalReports || 0) * 10 + (userStats?.totalConfirmations || 0) * 5) / 10)}%` 
+                          width: `${Math.min(100, ((stats?.totalReports || 0) * 10 + (stats?.totalConfirmations || 0) * 5) / 10)}%` 
                         }}
                       />
                     </View>
                     <Text className="text-purple-100 text-xs mt-1 text-right">
-                      Niveau {Math.floor(((userStats?.totalReports || 0) * 10 + (userStats?.totalConfirmations || 0) * 5) / 100) + 1}
+                      Niveau {Math.floor(((stats?.totalReports || 0) * 10 + (stats?.totalConfirmations || 0) * 5) / 100) + 1}
                     </Text>
                   </View>
                 </View>
@@ -132,10 +173,10 @@ export default function Profile() {
                       <Text className="text-gray-600 text-xs font-medium flex-1">SIGNALEMENTS</Text>
                     </View>
                     <Text className="text-2xl font-bold text-blue-600 mb-1">
-                      {userStats?.totalReports || 0}
+                      {stats?.totalReports || 0}
                     </Text>
                     <Text className="text-gray-500 text-xs">
-                      +{userStats?.recentReports || 0} cette semaine
+                      +{stats?.recentReports || 0} cette semaine
                     </Text>
                   </View>
                   
@@ -147,10 +188,10 @@ export default function Profile() {
                       <Text className="text-gray-600 text-xs font-medium flex-1">CONFIRMATIONS</Text>
                     </View>
                     <Text className="text-2xl font-bold text-green-600 mb-1">
-                      {userStats?.totalConfirmations || 0}
+                      {stats?.totalConfirmations || 0}
                     </Text>
                     <Text className="text-gray-500 text-xs">
-                      Fiabilité: {userStats?.totalConfirmations > 0 ? '95%' : 'N/A'}
+                      Fiabilité: {(stats?.totalConfirmations || 0) > 0 ? '95%' : 'N/A'}
                     </Text>
                   </View>
                 </View>
@@ -162,7 +203,7 @@ export default function Profile() {
                       <View>
                         <Text className="text-gray-600 text-xs font-medium mb-1">RANG MENSUEL</Text>
                         <Text className="text-xl font-bold text-orange-600">
-                          #{Math.max(1, 100 - ((userStats?.totalReports || 0) + (userStats?.totalConfirmations || 0)))}
+                          #{Math.max(1, 100 - ((stats?.totalReports || 0) + (stats?.totalConfirmations || 0)))}
                         </Text>
                       </View>
                       <View className="w-8 h-8 bg-orange-100 rounded-full items-center justify-center">
@@ -176,7 +217,7 @@ export default function Profile() {
                       <View>
                         <Text className="text-gray-600 text-xs font-medium mb-1">SÉRIE ACTIVE</Text>
                         <Text className="text-xl font-bold text-purple-600">
-                          {Math.min(7, (userStats?.recentReports || 0))} j
+                          {Math.min(7, (stats?.recentReports || 0))} j
                         </Text>
                       </View>
                       <View className="w-8 h-8 bg-purple-100 rounded-full items-center justify-center">
@@ -190,25 +231,25 @@ export default function Profile() {
                 <View className="bg-white rounded-xl p-4 mt-4 shadow-lg">
                   <Text className="text-gray-800 font-semibold mb-3">🏆 Badges obtenus</Text>
                   <View className="flex-row flex-wrap">
-                    {(userStats?.totalReports || 0) >= 1 && (
+                    {(stats?.totalReports || 0) >= 1 && (
                       <View className="bg-blue-50 rounded-full px-3 py-1 mr-2 mb-2 flex-row items-center">
                         <Ionicons name="star" size={12} color="#3B82F6" />
                         <Text className="text-blue-600 text-xs ml-1 font-medium">Premier signalement</Text>
                       </View>
                     )}
-                    {(userStats?.totalReports || 0) >= 5 && (
+                    {(stats?.totalReports || 0) >= 5 && (
                       <View className="bg-green-50 rounded-full px-3 py-1 mr-2 mb-2 flex-row items-center">
                         <Ionicons name="shield-checkmark" size={12} color="#10B981" />
                         <Text className="text-green-600 text-xs ml-1 font-medium">Contributeur actif</Text>
                       </View>
                     )}
-                    {(userStats?.totalConfirmations || 0) >= 10 && (
+                    {(stats?.totalConfirmations || 0) >= 10 && (
                       <View className="bg-purple-50 rounded-full px-3 py-1 mr-2 mb-2 flex-row items-center">
                         <Ionicons name="eye" size={12} color="#8B5CF6" />
                         <Text className="text-purple-600 text-xs ml-1 font-medium">Observateur expert</Text>
                       </View>
                     )}
-                    {((userStats?.totalReports || 0) + (userStats?.totalConfirmations || 0)) === 0 && (
+                    {((stats?.totalReports || 0) + (stats?.totalConfirmations || 0)) === 0 && (
                       <Text className="text-gray-500 text-sm italic">
                         Commencez à signaler pour débloquer des badges !
                       </Text>

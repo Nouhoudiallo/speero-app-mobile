@@ -6,6 +6,8 @@ import { Alert, SafeAreaView, ScrollView, Text, TouchableOpacity, View } from 'r
 import CloudCreateReportForm from '../../src/components/CloudCreateReportForm';
 import Card from '../../src/components/UI/Card';
 import { useCloudReports } from '../../src/hooks/useCloudReports';
+import { useReportsWithCache } from '../../src/hooks/useSmartCache';
+import { getCategoryDisplayName } from '../../src/utils/categoryUtils';
 import { formatDate } from '../../src/utils/dateUtils';
 import { getSafeAreaStyle } from '../../src/utils/platformUtils';
 
@@ -13,7 +15,18 @@ export default function Reports() {
   const { user } = useUser();
   const router = useRouter();
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const { reports, loading: isLoading, refresh: refetch, createReport } = useCloudReports();
+  
+  // Hook intelligent pour le cache - évite le loading si cache disponible
+  const { 
+    reports, 
+    isLoading,     // false si cache disponible
+    isRefreshing,  // true pendant sync arrière-plan
+    hasData,       // true dès qu'on a des données
+    refresh 
+  } = useReportsWithCache();
+  
+  // Hook classique pour création (nécessaire pour createReport)
+  const { createReport } = useCloudReports();
 
   const handleReportCreated = async (reportId: string) => {
     setShowCreateForm(false);
@@ -23,7 +36,7 @@ export default function Reports() {
       [{ text: 'OK' }]
     );
     // Actualiser la liste des signalements
-    refetch();
+    refresh();
   };
 
   const getStatusColor = (status: string) => {
@@ -101,7 +114,7 @@ export default function Reports() {
   return (
     <SafeAreaView className="flex-1 bg-gray-50" style={getSafeAreaStyle()}>
       <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Header simplifié */}
+        {/* Header avec indicateur de sync */}
         <View className="bg-blue-600 px-6 pt-8 pb-6">
           <View className="flex-row items-center justify-between mb-4">
             <View className="flex-1">
@@ -109,9 +122,17 @@ export default function Reports() {
               <Text className="text-blue-200">
                 Contribuez à améliorer la sécurité routière
               </Text>
+              {isRefreshing && (
+                <View className="flex-row items-center mt-2">
+                  <View className="w-2 h-2 bg-yellow-400 rounded-full mr-2 animate-pulse" />
+                  <Text className="text-yellow-200 text-xs">
+                    Synchronisation en cours...
+                  </Text>
+                </View>
+              )}
             </View>
             <TouchableOpacity
-              onPress={refetch}
+              onPress={refresh}
               className="p-2 rounded-full bg-blue-500"
               disabled={isLoading}
             >
@@ -141,9 +162,9 @@ export default function Reports() {
               </View>
               <View className="items-center">
                 <Text className="text-2xl font-bold text-yellow-600">
-                  {reports.filter(r => r.status === 'pending').length}
+                  {reports.filter(r => r.status === 'active').length}
                 </Text>
-                <Text className="text-sm text-gray-600">En attente</Text>
+                <Text className="text-sm text-gray-600">En cours</Text>
               </View>
             </View>
           </Card>
@@ -168,9 +189,20 @@ export default function Reports() {
             Mes signalements récents
           </Text>
 
+          {/* État de chargement intelligent */}
           {isLoading ? (
             <Card className="p-6 items-center">
               <Text className="text-gray-500">Chargement...</Text>
+            </Card>
+          ) : !hasData ? (
+            <Card className="p-6 items-center">
+              <Ionicons name="cloud-offline-outline" size={48} color="#9CA3AF" />
+              <Text className="text-gray-500 text-lg font-medium mt-3">
+                Données non disponibles
+              </Text>
+              <Text className="text-gray-400 text-center mt-2">
+                Vérifiez votre connexion et réessayez
+              </Text>
             </Card>
           ) : reports.length === 0 ? (
             <Card className="p-6 items-center">
@@ -189,15 +221,15 @@ export default function Reports() {
                   <View className="flex-row items-start justify-between mb-3">
                     <View className="flex-1">
                       <Text className="text-gray-900 font-semibold text-base mb-1">
-                        {report.title}
+                        {getCategoryDisplayName(report.category_id || report.type)}
                       </Text>
                       <Text className="text-gray-600 text-sm">
-                        Catégorie #{report.category_id} • {report.severity}
+                        Signalement • {report.confirmations} confirmations
                       </Text>
                     </View>
                     <View className="flex-row items-center ml-3">
                       <Text className="text-sm mr-2">
-                        {getPriorityIcon(report.severity || 'medium')}
+                        {getPriorityIcon('medium')}
                       </Text>
                       <View 
                         className="px-3 py-1 rounded-full"
@@ -219,13 +251,13 @@ export default function Reports() {
 
                   <View className="flex-row items-center justify-between">
                     <Text className="text-gray-500 text-xs">
-                      {formatDate(report.created_at, 'short')}
+                      {formatDate(report.createdAt, 'short')}
                     </Text>
                     <TouchableOpacity
                       onPress={() => {
                         Alert.alert(
                           'Détails du signalement',
-                          `ID: ${report.id}\nStatut: ${getStatusLabel(report.status)}\nSévérité: ${report.severity}\nCréé le: ${formatDate(report.created_at, 'datetime')}\n\nDescription:\n${report.description}`
+                          `ID: ${report.id}\nStatut: ${getStatusLabel(report.status)}\nType: ${report.type}\nCréé le: ${formatDate(report.createdAt, 'datetime')}\nConfirmations: ${report.confirmations}\n\nDescription:\n${report.description}\n\nAdresse:\n${report.address}`
                         );
                       }}
                       className="flex-row items-center"

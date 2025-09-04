@@ -1,7 +1,3 @@
-/**
- * Formulaire de création de signalement 100% Cloud
- * Remplace CreateReportFormSimple
- */
 import { useUser } from '@clerk/clerk-expo';
 import React, { useState } from 'react';
 import {
@@ -14,6 +10,7 @@ import {
   View
 } from 'react-native';
 import { CloudReportService } from '../services/cloudReportService';
+import { getCategoriesForPicker } from '../utils/categoryUtils';
 import { CrossPlatformPicker } from './CrossPlatformPicker';
 import { LocationSelector } from './LocationSelector';
 
@@ -35,13 +32,8 @@ const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
   const [creating, setCreating] = useState(false);
   const [showLocationSelector, setShowLocationSelector] = useState(false);
 
-  const categories = [
-    { id: '1', name: 'Infrastructure' },
-    { id: '2', name: 'Sécurité' },
-    { id: '3', name: 'Environnement' },
-    { id: '4', name: 'Transport' },
-    { id: '5', name: 'Services publics' }
-  ];
+  // Utiliser les catégories cohérentes avec la base de données cloud
+  const categories = getCategoriesForPicker();
 
   const severityOptions = [
     { value: 'low', label: 'Faible', color: 'bg-green-100 text-green-800' },
@@ -198,7 +190,7 @@ const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
         <CrossPlatformPicker
           selectedValue={categoryId}
           onValueChange={setCategoryId}
-          options={categories.map(cat => ({ label: cat.name, value: cat.id }))}
+          options={categories}
           placeholder="Sélectionner une catégorie"
         />
       </View>

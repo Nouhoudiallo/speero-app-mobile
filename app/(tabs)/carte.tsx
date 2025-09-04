@@ -1,11 +1,12 @@
 import { useUser } from '@clerk/clerk-expo'
 import * as Location from 'expo-location'
 import { ChevronDown, ChevronUp, MapPin, Repeat2, Users } from 'lucide-react-native'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, Animated, Dimensions, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { WebView } from 'react-native-webview'
-import { useReports } from '../../src/hooks/useReportsNew'
-import { ReportConfirmationService } from '../../src/services/reportConfirmationService'
+import { useReportsWithCache } from '../../src/hooks/useSmartCache'
+import { useAppStore } from '../../src/store/appStore'
+import { getCategoryDisplayName } from '../../src/utils/categoryUtils'
 import { formatRelativeTime } from '../../src/utils/dateUtils'
 import { getWebViewProps } from '../../src/utils/platformUtils'
 
@@ -21,24 +22,27 @@ interface TrafficReport {
     latitude: number
     longitude: number
   }
+  isConfirmedByUser?: boolean // Ajouter cette propriété
 }
 
 export default function Carte() {
   const { user } = useUser()
+  const store = useAppStore()
   const [selectedReport, setSelectedReport] = useState<TrafficReport | null>(null)
   const [location, setLocation] = useState<Location.LocationObject | null>(null)
   const [isBottomSheetExpanded, setIsBottomSheetExpanded] = useState(false)
   const [bottomSheetHeight] = useState(new Animated.Value(120)) // Hauteur initiale
+  const [refreshTrigger, setRefreshTrigger] = useState(0) // Pour forcer la re-render
+  const [confirmingReport, setConfirmingReport] = useState<string | null>(null) // Pour désactiver le bouton pendant la confirmation
   const screenHeight = Dimensions.get('window').height
   
-  // Options mémorisées pour éviter la recréation à chaque rendu
-  const reportsOptions = useMemo(() => ({ 
-    status: 'pending' as const,
-    limit: 50 
-  }), []);
-  
-  // Charger les vrais signalements depuis la base de données
-  const { reports: dbReports, loading: isLoading, refresh: refetch } = useReports(reportsOptions);
+  // Utiliser le store centralisé avec cache intelligent
+  const { 
+    reports: dbReports, 
+    isLoading, 
+    isRefreshing, 
+    refresh 
+  } = useReportsWithCache();
 
   // Fonction pour convertir les signalements de la DB en format TrafficReport
   const convertToTrafficReports = (dbReports: any[]): TrafficReport[] => {
@@ -47,34 +51,32 @@ export default function Carte() {
     return dbReports
       .filter(report => report.latitude && report.longitude) // Maintenant on filtre car on a de vraies coordonnées
       .map((report, index) => {
-        // Utiliser les données cloud directement (confirmation_count vient du cloud)
-        const confirmationCount = report.confirmation_count || 0;
+        // Debug: Afficher la structure complète du report
+        console.log('🔍 Structure report complète:', JSON.stringify(report, null, 2));
         
-        // Mettre à jour le cache du service de confirmation
-        if (user?.id) {
-          ReportConfirmationService.updateCache(
-            report.id.toString(), 
-            user.id, 
-            report.is_confirmed_by_user || false, 
-            confirmationCount
-          );
-        }
+                // UTILISER LES DONNÉES DIRECTES comme la page d'accueil
+        // Le champ confirmations vient déjà du store avec les bonnes valeurs
+        const confirmationCount = report.confirmations || 0;
+        const isConfirmedByUser = report.is_confirmed_by_user || false;
+        
+        console.log(`📊 Report ${report.id}: Confirmations=${confirmationCount}, isConfirmedByUser=${isConfirmedByUser}`);
         
         const trafficReport = {
           id: report.id.toString(),
-          location: report.description || report.title || 'Signalement de traffic', // Utiliser la description comme titre principal
+          location: getCategoryDisplayName(report.category_id || report.type), // Utiliser le nom de catégorie comme localisation
           severity: mapSeverityToFrench(report.severity),
           description: report.description,
           time: formatRelativeTime(report.createdAt || report.created_at || ''),
           reportedBy: report.user ? `${report.user.firstName || 'Utilisateur'} ${(report.user.lastName || '').charAt(0)}.` : 'Utilisateur',
-          votes: confirmationCount, // Utiliser le vrai nombre de confirmations du cloud
+          votes: confirmationCount, // Utiliser les données directes du store
           coordinates: {
             latitude: report.latitude,
             longitude: report.longitude
-          }
+          },
+          isConfirmedByUser: isConfirmedByUser // Ajouter l'information de confirmation
         };
         
-        console.log(`Report ${report.id}: ${report.title} at [${report.latitude}, ${report.longitude}] - Confirmations: ${confirmationCount}`);
+        console.log(`✅ Report ${report.id}: ${report.title || report.description} at [${report.latitude}, ${report.longitude}] - Confirmations: ${confirmationCount}`);
         
         return trafficReport;
       });
@@ -94,6 +96,7 @@ export default function Carte() {
   console.log('Real traffic reports:', realTrafficReports.length);
 
   // Pendant le chargement, ne pas afficher de signalements simulés
+  // Le refreshTrigger force la re-render après une confirmation
   const trafficReports = isLoading ? [] : realTrafficReports;
 
   // Demander la permission de géolocalisation et centrer la carte
@@ -157,16 +160,20 @@ export default function Carte() {
       return;
     }
 
-    // Vérifier si l'utilisateur a déjà confirmé ce signalement
-    const hasConfirmed = ReportConfirmationService.hasUserConfirmed(reportId, user.id);
-    
-    if (hasConfirmed) {
+    // Trouver le signalement pour vérifier s'il a déjà été confirmé par l'utilisateur
+    const currentReport = trafficReports.find(r => r.id === reportId);
+    if (currentReport?.isConfirmedByUser) {
       Alert.alert(
         "Déjà confirmé",
         "Vous avez déjà confirmé ce signalement.",
         [{ text: "OK" }]
       );
       return;
+    }
+
+    // Vérifier si une confirmation est déjà en cours
+    if (confirmingReport === reportId) {
+      return; // Empêcher les doubles clics
     }
 
     Alert.alert(
@@ -180,33 +187,44 @@ export default function Carte() {
         {
           text: "Oui, confirmer",
           onPress: async () => {
+            if (confirmingReport === reportId) {
+              return; // Empêcher les doubles clics
+            }
+
+            // Marquer comme en cours de confirmation
+            setConfirmingReport(reportId);
+
             try {
-              const success = await ReportConfirmationService.confirmReport(reportId, user.id);
+              console.log('🔄 Début confirmation signalement:', reportId);
               
-              if (success) {
-                Alert.alert(
-                  "Merci !",
-                  "Votre confirmation a été enregistrée et aide la communauté.",
-                  [{ text: "OK" }]
-                );
-                
-                // Fermer le popup et actualiser les données
-                setSelectedReport(null);
-                refetch();
-              } else {
-                Alert.alert(
-                  "Erreur",
-                  "Impossible d'enregistrer votre confirmation. Réessayez plus tard.",
-                  [{ text: "OK" }]
-                );
-              }
+              // Utiliser le store qui gère tout le processus optimiste
+              await store.confirmReport(reportId);
+              
+              Alert.alert(
+                "Merci !",
+                "Votre confirmation a été enregistrée et aide la communauté.",
+                [{ text: "OK" }]
+              );
+              
+              // Fermer le popup
+              setSelectedReport(null);
+              
+              // Forcer un re-render pour afficher les nouvelles données
+              setRefreshTrigger(prev => prev + 1);
+              
+              console.log('✅ Confirmation terminée avec succès');
+              
             } catch (error) {
               console.error('Erreur lors de la confirmation:', error);
+              
               Alert.alert(
                 "Erreur",
                 "Une erreur s'est produite. Vérifiez votre connexion et réessayez.",
                 [{ text: "OK" }]
               );
+            } finally {
+              // Réinitialiser l'état de confirmation
+              setConfirmingReport(null);
             }
           }
         }
@@ -579,11 +597,20 @@ export default function Carte() {
   return (
     <View className="flex-1 bg-gray-50">
       {/* Header */}
+            {/* Header avec indicateur de sync */}
       <View className="bg-blue-600 px-6 pt-12 pb-6 shadow-lg">
         <View className="flex-row justify-between items-center">
-          <View>
+          <View className="flex-1">
             <Text className="text-white text-2xl font-bold">Carte Trafic</Text>
-            <Text className="text-blue-200 text-sm">Conakry en temps réel</Text>
+            <View className="flex-row items-center">
+              <Text className="text-blue-200 text-sm">Conakry en temps réel</Text>
+              {isRefreshing && (
+                <View className="flex-row items-center ml-3">
+                  <View className="w-2 h-2 bg-yellow-400 rounded-full mr-1 animate-pulse" />
+                  <Text className="text-yellow-200 text-xs">Sync...</Text>
+                </View>
+              )}
+            </View>
           </View>
           <View className="flex-row space-x-3">
             <TouchableOpacity
@@ -595,10 +622,10 @@ export default function Carte() {
                 shadowRadius: 4,
                 elevation: 6
               }}
-              onPress={refetch}
-              disabled={isLoading}
+              onPress={refresh}
+              disabled={isLoading || isRefreshing}
             >
-              {isLoading ? (
+              {isLoading && !dbReports.length ? (
                 <ActivityIndicator size="small" color="white" />
               ) : (
                 <Repeat2 color="blue" size={24} strokeWidth={2.5} />
@@ -620,8 +647,8 @@ export default function Carte() {
           }}
         />
 
-        {/* Overlay de chargement */}
-        {isLoading && (
+        {/* Overlay de chargement - seulement si pas de cache */}
+        {isLoading && dbReports.length === 0 && (
           <View className="absolute inset-0 bg-white bg-opacity-80 flex items-center justify-center">
             <View className="bg-white rounded-2xl p-6 shadow-lg items-center">
               <ActivityIndicator size="large" color="#3B82F6" />
@@ -629,7 +656,7 @@ export default function Carte() {
                 Chargement des signalements...
               </Text>
               <Text className="text-gray-500 text-sm mt-1">
-                Récupération depuis le cloud
+                Récupération depuis le store
               </Text>
             </View>
           </View>
@@ -683,29 +710,31 @@ export default function Carte() {
                 <View className="flex-row space-x-3">
                   <TouchableOpacity
                     className={`flex-1 py-3 px-4 rounded-xl flex-row items-center justify-center ${
-                      user?.id && ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id)
-                        ? 'bg-gray-100'
+                      user?.id && (selectedReport.isConfirmedByUser || confirmingReport === selectedReport.id)
+                        ? 'bg-gray-100 opacity-60'
                         : 'bg-green-500'
                     }`}
                     onPress={() => confirmReport(selectedReport.id)}
-                    disabled={user?.id ? ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id) : false}
+                    disabled={user?.id ? (selectedReport.isConfirmedByUser || confirmingReport === selectedReport.id) : false}
                   >
                     <Users 
                       color={
-                        user?.id && ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id)
+                        user?.id && (selectedReport.isConfirmedByUser || confirmingReport === selectedReport.id)
                           ? '#9CA3AF'
                           : 'white'
                       } 
                       size={16} 
                     />
                     <Text className={`font-semibold ml-2 ${
-                      user?.id && ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id)
+                      user?.id && (selectedReport.isConfirmedByUser || confirmingReport === selectedReport.id)
                         ? 'text-gray-500'
                         : 'text-white'
                     }`}>
-                      {user?.id && ReportConfirmationService.hasUserConfirmed(selectedReport.id, user.id)
+                      {user?.id && selectedReport.isConfirmedByUser
                         ? 'Déjà confirmé'
-                        : 'Confirmer'
+                        : confirmingReport === selectedReport.id
+                          ? 'Confirmation...'
+                          : 'Confirmer'
                       }
                     </Text>
                   </TouchableOpacity>
@@ -761,15 +790,15 @@ export default function Carte() {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 20 }}
           >
-            {isLoading ? (
-              // Affichage pendant le chargement
+            {isLoading && dbReports.length === 0 ? (
+              // Affichage pendant le chargement initial (sans cache)
               <View className="flex-1 items-center justify-center py-10">
                 <ActivityIndicator size="large" color="#3B82F6" />
                 <Text className="text-gray-600 mt-3 text-center">
                   Chargement des signalements...
                 </Text>
                 <Text className="text-gray-400 text-sm mt-1 text-center">
-                  Récupération depuis le cloud
+                  Récupération depuis le store
                 </Text>
               </View>
             ) : trafficReports.length === 0 ? (
