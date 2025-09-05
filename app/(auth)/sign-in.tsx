@@ -5,6 +5,8 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { AuthDebugConsole } from '../../src/components/AuthDebugConsole';
+import { ErrorDisplay } from '../../src/components/ErrorDisplay';
 export const useWarmUpBrowser = () => {
   useEffect(() => {
     // Preloads the browser for Android devices to reduce authentication load time
@@ -27,12 +29,22 @@ export default function SignInScreen() {
   const { startSSOFlow } = useSSO()
   const [isLoaded, setIsLoaded] = useState<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(false)
+  const [authError, setAuthError] = useState<{
+    title: string;
+    message: string;
+    details?: any;
+    type: 'network' | 'database' | 'authentication' | 'unknown';
+    canRetry?: boolean;
+  } | null>(null)
 
   const onPress = useCallback(async () => {
     if (isLoading) return; // Éviter les clics multiples
     
     try {
       setIsLoading(true);
+      setAuthError(null); // Clear previous errors
+      console.log('🚀 [SignIn] Début du processus d\'authentification');
+
       // Start the authentication process by calling `startSSOFlow()`
       const { createdSessionId, setActive, signIn, signUp } = await startSSOFlow({
         strategy: 'oauth_google',
@@ -42,21 +54,44 @@ export default function SignInScreen() {
         redirectUrl: AuthSession.makeRedirectUri(),
       })
 
+      console.log('🔐 [SignIn] Résultat SSO:', { 
+        createdSessionId: !!createdSessionId, 
+        hasSetActive: !!setActive,
+        hasSignIn: !!signIn,
+        hasSignUp: !!signUp
+      });
+
       // If sign in was successful, set the active session
       if (createdSessionId) {
+        console.log('✅ [SignIn] Session créée avec succès:', createdSessionId);
         setActive!({
           session: createdSessionId,
           navigate: async ({ session }) => {
+            console.log('🎯 [SignIn] Navigation callback appelé:', { 
+              sessionId: session?.id,
+              hasCurrentTask: !!session?.currentTask 
+            });
+
             if (session?.currentTask) {
               // Check for tasks and navigate to custom UI to help users resolve them
               // See https://clerk.com/docs/custom-flows/overview#session-tasks
-              console.log(session?.currentTask)
+              console.log('⚠️ [SignIn] Tâche en cours détectée:', session.currentTask);
+              setAuthError({
+                title: 'Action requise',
+                message: 'Veuillez compléter les étapes d\'authentification requises.',
+                details: session.currentTask,
+                type: 'authentication',
+                canRetry: true
+              });
               return
             }
 
-            // Forcer la navigation avec replace pour éviter les problèmes de stack
-            console.log('🚀 Navigation vers la page principale');
-            router.replace('/')
+            // Attendre un court moment pour s'assurer que Clerk est bien initialisé
+            console.log('⏳ [SignIn] Attente avant navigation...');
+            setTimeout(() => {
+              console.log('🚀 [SignIn] Navigation vers la page principale');
+              router.replace('/');
+            }, 200);
           },
         })
       } else {
@@ -64,12 +99,38 @@ export default function SignInScreen() {
         // there are missing requirements, such as MFA
         // Use the `signIn` or `signUp` returned from `startSSOFlow`
         // to handle next steps
-        console.log('⚠️ Pas de session créée, vérifier les requis');
+        console.warn('⚠️ [SignIn] Pas de session créée - requis manquants');
+        setAuthError({
+          title: 'Authentification incomplète',
+          message: 'L\'authentification n\'a pas pu être complétée. Certaines étapes supplémentaires peuvent être requises.',
+          details: { signIn: !!signIn, signUp: !!signUp },
+          type: 'authentication',
+          canRetry: true
+        });
       }
     } catch (err) {
       // See https://clerk.com/docs/custom-flows/error-handling
       // for more info on error handling
-      console.error('Erreur de connexion:', JSON.stringify(err, null, 2))
+      console.error('❌ [SignIn] Erreur d\'authentification:', err);
+      
+      const errorMessage = err instanceof Error ? err.message : 'Erreur inconnue';
+      const errorDetails = typeof err === 'object' ? err : { message: errorMessage };
+      
+      // Déterminer le type d'erreur
+      let errorType: 'network' | 'database' | 'authentication' | 'unknown' = 'unknown';
+      if (errorMessage.includes('network') || errorMessage.includes('fetch') || errorMessage.includes('connection')) {
+        errorType = 'network';
+      } else if (errorMessage.includes('auth') || errorMessage.includes('clerk') || errorMessage.includes('oauth')) {
+        errorType = 'authentication';
+      }
+
+      setAuthError({
+        title: 'Erreur de connexion',
+        message: `Impossible de se connecter avec Google: ${errorMessage}`,
+        details: errorDetails,
+        type: errorType,
+        canRetry: true
+      });
     } finally {
       setIsLoading(false);
     }
@@ -110,6 +171,20 @@ export default function SignInScreen() {
           En vous connectant, vous acceptez nos conditions d'utilisation et notre politique de confidentialité
         </Text>
       </View>
+
+      {/* Debug Console - visible only in development */}
+      <AuthDebugConsole visible={__DEV__} />
+
+      {/* Error Display */}
+      <ErrorDisplay
+        visible={!!authError}
+        error={authError}
+        onClose={() => setAuthError(null)}
+        onRetry={() => {
+          setAuthError(null);
+          setTimeout(() => onPress(), 100);
+        }}
+      />
     </View>
   )
 }
