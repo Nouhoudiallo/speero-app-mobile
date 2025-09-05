@@ -46,7 +46,28 @@ export class CloudUserStatsService {
         return null;
       }
 
-      // D'abord, mettre à jour les statistiques calculées
+      // D'abord, vérifier que l'utilisateur existe dans la table users
+      const { data: userExists, error: userCheckError } = await this.supabase
+        .from('users')
+        .select('id')
+        .eq('id', userId)
+        .single();
+
+      if (userCheckError || !userExists) {
+        console.warn(`⚠️ Utilisateur ${userId} n'existe pas encore en base. Retour des stats par défaut.`);
+        return {
+          totalReports: 0,
+          totalConfirmations: 0,
+          recentReports: 0,
+          rank: 1,
+          level: 1,
+          badges: [],
+          points: 0,
+          streakDays: 0
+        };
+      }
+
+      // Mettre à jour les statistiques calculées
       await this.updateUserStats(userId);
 
       // Ensuite, récupérer les statistiques mises à jour
@@ -98,6 +119,18 @@ export class CloudUserStatsService {
         return false;
       }
 
+      // Vérifier d'abord que l'utilisateur existe dans la table users
+      const { data: userExists, error: userCheckError } = await this.supabase
+        .from('users')
+        .select('id')
+        .eq('id', userId)
+        .single();
+
+      if (userCheckError || !userExists) {
+        console.warn(`⚠️ Utilisateur ${userId} n'existe pas encore en base. Mise à jour ignorée.`);
+        return false;
+      }
+
       // Appeler la fonction PostgreSQL pour recalculer et mettre à jour
       const { error } = await this.supabase
         .rpc('update_user_stats', { target_user_id: userId });
@@ -122,6 +155,32 @@ export class CloudUserStatsService {
     try {
       console.log(`➕ Création des statistiques par défaut pour: ${userId}`);
 
+      // Vérifier d'abord que l'utilisateur existe dans la table users
+      const { data: userExists, error: userCheckError } = await this.supabase
+        .from('users')
+        .select('id')
+        .eq('id', userId)
+        .single();
+
+      if (userCheckError || !userExists) {
+        console.warn(`⚠️ Utilisateur ${userId} n'existe pas encore en base. Retour des stats par défaut temporaires.`);
+        
+        // Retourner des statistiques par défaut sans les persister
+        const displayStats: UserStatsDisplay = {
+          totalReports: 0,
+          totalConfirmations: 0,
+          recentReports: 0,
+          rank: 1,
+          level: 1,
+          badges: [],
+          points: 0,
+          streakDays: 0
+        };
+
+        console.log(`✅ Statistiques par défaut temporaires créées pour ${userId}`);
+        return displayStats;
+      }
+
       const defaultStats = {
         user_id: userId,
         total_reports: 0,
@@ -143,6 +202,21 @@ export class CloudUserStatsService {
 
       if (error) {
         console.error('❌ Erreur création statistiques par défaut:', error);
+        
+        // Si l'erreur est liée à la contrainte de clé étrangère, retourner des stats temporaires
+        if (error.code === '23503') {
+          console.warn(`⚠️ Contrainte de clé étrangère violée pour ${userId}. Retour des stats temporaires.`);
+          return {
+            totalReports: 0,
+            totalConfirmations: 0,
+            recentReports: 0,
+            rank: 1,
+            level: 1,
+            badges: [],
+            points: 0,
+            streakDays: 0
+          };
+        }
         return null;
       }
 

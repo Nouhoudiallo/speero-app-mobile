@@ -466,6 +466,15 @@ export const useAppStore = create<AppStore>()(
               }
             });
 
+            // Créer les statistiques par défaut maintenant que l'utilisateur existe
+            try {
+              const { CloudUserStatsService } = await import('../services/cloudUserStatsService');
+              await CloudUserStatsService.createDefaultStats(newUser.id);
+              console.log(`✅ Statistiques par défaut créées pour: ${newUser.id}`);
+            } catch (statsError) {
+              console.warn(`⚠️ Impossible de créer les statistiques par défaut pour ${newUser.id}:`, statsError);
+            }
+
             // Notification de bienvenue
             get().addNotification({
               type: 'success',
@@ -801,8 +810,32 @@ export const useAppStore = create<AppStore>()(
           // Importer le service de statistiques persistantes (RLS maintenant désactivé)
           const { CloudUserStatsService } = await import('../services/cloudUserStatsService');
           
-          // Récupérer les stats depuis la base de données (avec persistance complète)
-          const cloudStats = await CloudUserStatsService.getUserStats(currentUser.id);
+          let cloudStats = null;
+          let retryCount = 0;
+          const maxRetries = 3;
+          
+          // Retry logic pour gérer les problèmes de synchronisation utilisateur
+          while (!cloudStats && retryCount < maxRetries) {
+            try {
+              cloudStats = await CloudUserStatsService.getUserStats(currentUser.id);
+              
+              if (!cloudStats && retryCount < maxRetries - 1) {
+                console.warn(`⚠️ Tentative ${retryCount + 1}/${maxRetries} - Statistiques non disponibles, retry dans 1s...`);
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                retryCount++;
+              } else {
+                break;
+              }
+            } catch (error) {
+              console.warn(`⚠️ Erreur tentative ${retryCount + 1}/${maxRetries}:`, error);
+              if (retryCount < maxRetries - 1) {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                retryCount++;
+              } else {
+                break;
+              }
+            }
+          }
           
           if (cloudStats) {
             // Mettre à jour le store avec les stats persistantes
@@ -826,8 +859,15 @@ export const useAppStore = create<AppStore>()(
             console.warn('⚠️ Impossible de récupérer les statistiques persistantes');
           }
         } catch (error) {
-          console.warn('Erreur lors du chargement des statistiques persistantes:', error);
-          // En cas d'erreur, on garde les stats existantes sans notification
+          console.warn('⚠️ Erreur lors du chargement des statistiques persistantes:', error);
+          
+          // Notification informative mais non bloquante
+          get().addNotification({
+            type: 'warning',
+            title: 'Synchronisation différée',
+            message: 'Les statistiques se synchroniseront automatiquement une fois votre profil initialisé.',
+            persistent: false
+          });
         }
       },
 
