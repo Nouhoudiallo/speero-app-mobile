@@ -4,6 +4,7 @@ import { Stack } from "expo-router";
 import "../global.css";
 import "../src/config/reanimated";
 import { useUserSync } from "../src/hooks/useUserSync";
+import { AuthDebugConsole } from "../src/components/AuthDebugConsole";
 
 function AppContent() {
   // Hook pour synchroniser automatiquement l'utilisateur avec la base de données
@@ -15,6 +16,9 @@ function AppContent() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack>
+      
+      {/* Debug Console - visible only in development */}
+      {__DEV__ && <AuthDebugConsole visible={true} />}
     </>
   );
 }
