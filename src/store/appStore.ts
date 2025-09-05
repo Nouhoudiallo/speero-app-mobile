@@ -393,8 +393,27 @@ export const useAppStore = create<AppStore>()(
 
           console.log(`🔍 Vérification existence utilisateur: ${clerkUser.id}`);
 
-          // Vérifier si l'utilisateur existe déjà
-          const existingUser = await CloudUserService.getUserProfile(clerkUser.id);
+          // Vérifier si l'utilisateur existe déjà avec gestion d'erreur robuste
+          let existingUser = null;
+          let userCheckFailed = false;
+
+          try {
+            existingUser = await CloudUserService.getUserProfile(clerkUser.id);
+          } catch (checkError) {
+            console.warn('⚠️ Erreur lors de la vérification utilisateur:', checkError);
+            userCheckFailed = true;
+            
+            // Si c'est une erreur réseau, on peut réessayer plus tard
+            const errorMessage = checkError instanceof Error ? checkError.message : 'Erreur inconnue';
+            if (errorMessage.includes('fetch') || errorMessage.includes('network')) {
+              throw new Error('Problème de connexion lors de la vérification utilisateur');
+            }
+          }
+
+          if (userCheckFailed) {
+            // Erreur de vérification, ne pas créer pour éviter les doublons
+            throw new Error('Impossible de vérifier l\'existence de l\'utilisateur en base');
+          }
           
           if (existingUser) {
             console.log(`✅ Utilisateur existant trouvé: ${existingUser.id}`);
@@ -466,13 +485,46 @@ export const useAppStore = create<AppStore>()(
               }
             });
 
-            // Créer les statistiques par défaut maintenant que l'utilisateur existe
+            // Créer les statistiques par défaut avec service robuste
             try {
-              const { CloudUserStatsService } = await import('../services/cloudUserStatsService');
-              await CloudUserStatsService.createDefaultStats(newUser.id);
-              console.log(`✅ Statistiques par défaut créées pour: ${newUser.id}`);
+              const { CloudUserStatsServiceRobust } = await import('../services/cloudUserStatsServiceRobust');
+              const statsResult = await CloudUserStatsServiceRobust.createDefaultStatsWithFallback(newUser.id);
+              
+              // Mettre à jour le store avec les statistiques créées (même si fallback)
+              set(state => ({
+                currentUser: state.currentUser ? {
+                  ...state.currentUser,
+                  stats: statsResult
+                } : null
+              }));
+              
+              console.log(`✅ Statistiques initialisées pour: ${newUser.id}`);
             } catch (statsError) {
-              console.warn(`⚠️ Impossible de créer les statistiques par défaut pour ${newUser.id}:`, statsError);
+              console.error(`❌ ERREUR CRITIQUE - Impossible d'initialiser les stats pour ${newUser.id}:`, statsError);
+              
+              // Fallback final avec statistiques vides
+              const fallbackStats = {
+                totalReports: 0,
+                totalConfirmations: 0,
+                recentReports: 0,
+                rank: 1,
+                level: 1,
+                badges: []
+              };
+              
+              set(state => ({
+                currentUser: state.currentUser ? {
+                  ...state.currentUser,
+                  stats: fallbackStats
+                } : null
+              }));
+              
+              get().addNotification({
+                type: 'warning',
+                title: 'Profil créé partiellement',
+                message: 'Votre compte a été créé mais certaines données ne sont pas encore disponibles.',
+                persistent: false
+              });
             }
 
             // Notification de bienvenue

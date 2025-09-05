@@ -98,14 +98,27 @@ export class CloudUserService {
         .single();
 
       if (error) {
-        console.error('❌ Erreur récupération utilisateur:', error);
-        return null;
+        // Distinguer les types d'erreur
+        if (error.code === 'PGRST116') {
+          // Utilisateur inexistant (normal pour un nouvel utilisateur)
+          console.log(`📝 Utilisateur ${userId} n'existe pas encore`);
+          return null;
+        } else {
+          // Erreur réseau ou autre
+          console.error('❌ Erreur DB récupération utilisateur:', error);
+          throw error; // Propager l'erreur au lieu de retourner null
+        }
       }
 
+      console.log(`✅ Utilisateur ${userId} trouvé en base`);
       return data as CloudUser;
     } catch (error) {
-      console.error('❌ Erreur récupération utilisateur:', error);
-      return null;
+      // Si c'est déjà une erreur propagée, la relancer
+      if (error instanceof Error && error.message.includes('Erreur DB')) {
+        throw error;
+      }
+      console.error('❌ Erreur technique récupération utilisateur:', error);
+      throw new Error(`Impossible de récupérer l'utilisateur: ${error}`);
     }
   }
 

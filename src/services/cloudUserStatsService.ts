@@ -203,21 +203,17 @@ export class CloudUserStatsService {
       if (error) {
         console.error('❌ Erreur création statistiques par défaut:', error);
         
-        // Si l'erreur est liée à la contrainte de clé étrangère, retourner des stats temporaires
-        if (error.code === '23503') {
-          console.warn(`⚠️ Contrainte de clé étrangère violée pour ${userId}. Retour des stats temporaires.`);
-          return {
-            totalReports: 0,
-            totalConfirmations: 0,
-            recentReports: 0,
-            rank: 1,
-            level: 1,
-            badges: [],
-            points: 0,
-            streakDays: 0
-          };
+        // Gestion spécifique des erreurs
+        if (error.code === '42501') {
+          console.error('🚨 ERREUR RLS (Row Level Security) - Politiques de sécurité incompatibles avec Clerk');
+          throw new Error('Erreur RLS: Les politiques de sécurité de la base de données empêchent la création des statistiques. Veuillez exécuter le script de correction RLS.');
+        } else if (error.code === '23503') {
+          console.warn(`⚠️ Contrainte de clé étrangère violée pour ${userId}. L'utilisateur n'existe peut-être pas encore.`);
+          throw new Error('Contrainte FK: L\'utilisateur doit être créé avant ses statistiques');
+        } else {
+          console.error('❌ Erreur inattendue lors de la création des statistiques:', error);
+          throw new Error(`Erreur création statistiques: ${error.message || error.code || 'Erreur inconnue'}`);
         }
-        return null;
       }
 
       // Convertir au format d'affichage
