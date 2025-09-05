@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Alert, Modal } from 'react-native';
+import { View, Text, TouchableOpacity, Modal } from 'react-native';
 import { X, AlertCircle, RefreshCw } from 'lucide-react-native';
 
 interface ErrorDisplayProps {

@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { AuthDebugConsole } from '../../src/components/AuthDebugConsole';
 import { ErrorDisplay } from '../../src/components/ErrorDisplay';
+import { AuthTestPanel } from '../../src/components/AuthTestPanel';
 export const useWarmUpBrowser = () => {
   useEffect(() => {
     // Preloads the browser for Android devices to reduce authentication load time
@@ -27,7 +28,6 @@ export default function SignInScreen() {
 
   // Use the `useSSO()` hook to access the `startSSOFlow()` method
   const { startSSOFlow } = useSSO()
-  const [isLoaded, setIsLoaded] = useState<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(false)
   const [authError, setAuthError] = useState<{
     title: string;
@@ -134,7 +134,7 @@ export default function SignInScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [isLoading])
+  }, [isLoading, startSSOFlow])
 
   return (
     <View className="flex-1 items-center justify-center bg-gray-50 px-6">
@@ -174,6 +174,9 @@ export default function SignInScreen() {
 
       {/* Debug Console - visible only in development */}
       <AuthDebugConsole visible={__DEV__} />
+
+      {/* Test Panel - visible only in development */}
+      {__DEV__ && <AuthTestPanel />}
 
       {/* Error Display */}
       <ErrorDisplay
