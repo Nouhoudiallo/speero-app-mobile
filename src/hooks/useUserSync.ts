@@ -24,10 +24,9 @@ export const useUserSync = () => {
         return;
       }
 
-      // Vérifier si l'utilisateur a changé pour éviter les appels répétitifs
-      const currentUser = useAppStore.getState().currentUser;
-      if (currentUser?.id === user.id && !isSyncing) {
-        console.log('👤 Utilisateur déjà synchronisé, ignorer');
+      // Éviter les synchronisations multiples simultanées
+      if (isSyncing) {
+        console.log('� Synchronisation déjà en cours, ignorer');
         return;
       }
 
@@ -35,7 +34,8 @@ export const useUserSync = () => {
         setIsSyncing(true);
         console.log(`🔄 Synchronisation utilisateur: ${user.id}`);
         
-        // Attendre que l'utilisateur soit bien créé en base
+        // Toujours essayer d'assurer que l'utilisateur est en base
+        // (la méthode ensureUserInDatabase gère déjà les cas où l'utilisateur existe)
         await ensureUserInDatabase(user);
         
         console.log(`✅ Synchronisation terminée pour: ${user.id}`);

@@ -529,8 +529,22 @@ export const useAppStore = create<AppStore>()(
           // Importer le service utilisateur cloud
           const { CloudUserService } = await import('../services/cloudUserService');
           
-          // Récupérer le statut d'onboarding depuis la base de données
-          const userProfile = await CloudUserService.getUserProfile(currentUser.id);
+          // S'assurer que l'utilisateur existe d'abord
+          console.log(`🔍 Vérification existence utilisateur pour onboarding: ${currentUser.id}`);
+          let userProfile = await CloudUserService.getUserProfile(currentUser.id);
+          
+          if (!userProfile) {
+            console.log(`➕ Utilisateur non trouvé, création pour onboarding: ${currentUser.id}`);
+            // L'utilisateur n'existe pas, le créer d'abord
+            await get().ensureUserInDatabase(currentUser);
+            
+            // Attendre un peu pour s'assurer que la création est terminée
+            await new Promise(resolve => setTimeout(resolve, 500));
+            
+            // Récupérer à nouveau le profil
+            userProfile = await CloudUserService.getUserProfile(currentUser.id);
+          }
+          
           const hasCompleted = userProfile?.has_completed_onboarding || false;
           
           console.log(`🎯 Statut onboarding pour ${currentUser.id}:`, hasCompleted);
@@ -559,6 +573,19 @@ export const useAppStore = create<AppStore>()(
 
           // Importer le service utilisateur cloud
           const { CloudUserService } = await import('../services/cloudUserService');
+          
+          // S'assurer que l'utilisateur existe d'abord
+          console.log(`🔍 Vérification existence utilisateur avant onboarding: ${currentUser.id}`);
+          const existingUser = await CloudUserService.getUserProfile(currentUser.id);
+          
+          if (!existingUser) {
+            console.log(`➕ Utilisateur non trouvé, création avant onboarding: ${currentUser.id}`);
+            // L'utilisateur n'existe pas, le créer d'abord
+            await get().ensureUserInDatabase(currentUser);
+            
+            // Attendre un peu pour s'assurer que la création est terminée
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
           
           // Mettre à jour le statut d'onboarding dans la base de données
           await CloudUserService.completeOnboarding(currentUser.id);
