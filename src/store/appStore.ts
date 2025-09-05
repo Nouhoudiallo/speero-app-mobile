@@ -29,12 +29,13 @@ interface AppStore extends AppState {
   setOnlineStatus: (isOnline: boolean) => void;
   forceSync: () => Promise<void>;
   
-  // Actions - Notifications
-  addNotification: (notification: Omit<Notification, 'id' | 'timestamp'>) => void;
-  removeNotification: (id: string) => void;
-  clearNotifications: () => void;
-  
-  // Actions - UI
+      // Actions - Notifications
+      addNotification: (notification: Omit<Notification, 'id' | 'timestamp'>) => void;
+      removeNotification: (id: string) => void;
+      clearNotifications: () => void;
+      
+      // Méthode utilitaire pour les erreurs critiques
+      handleCriticalError: (error: any, context: string) => void;  // Actions - UI
   setSelectedReport: (report: Report | null) => void;
   setFilters: (filters: Partial<AppState['filters']>) => void;
   setLoading: (loading: boolean) => void;
@@ -127,108 +128,147 @@ export const useAppStore = create<AppStore>()(
 
       // Reports actions
       addReport: async (reportData) => {
-        const currentUser = get().currentUser;
-        if (!currentUser?.id) {
-          get().addNotification({
-            type: 'error',
-            title: 'Erreur',
-            message: 'Vous devez être connecté pour créer un signalement.',
+        try {
+          const currentUser = get().currentUser;
+          if (!currentUser?.id) {
+            get().addNotification({
+              type: 'error',
+              title: 'Erreur',
+              message: 'Vous devez être connecté pour créer un signalement.',
+            });
+            return;
+          }
+
+          const report: Report = {
+            ...reportData,
+            id: `local_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            confirmations: 0,
+            status: 'active', // Définir le statut comme actif par défaut
+            isLocal: true,
+          };
+
+          // Mise à jour optimiste
+          set((state) => ({
+            reports: [report, ...state.reports],
+          }));
+
+          // Invalider le cache des signalements puisqu'on en ajoute un
+          get().invalidateCache('reports');
+          get().invalidateCache('userStats'); // Les stats vont changer aussi
+
+          // Ajouter à la queue de sync avec userId
+          get().addPendingAction({
+            type: 'CREATE_REPORT',
+            data: { ...reportData, userId: currentUser.id },
+            maxRetries: 3,
           });
-          return;
+
+          // Tenter la sync immédiatement si en ligne
+          if (get().isOnline) {
+            await get().processPendingActions();
+          }
+
+          // Notification de succès local
+          get().addNotification({
+            type: 'success',
+            title: 'Signalement créé',
+            message: 'Votre signalement a été enregistré et sera synchronisé.',
+          });
+        } catch (error) {
+          get().handleCriticalError(error, 'création de signalement');
         }
-
-        const report: Report = {
-          ...reportData,
-          id: `local_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          confirmations: 0,
-          status: 'active', // Définir le statut comme actif par défaut
-          isLocal: true,
-        };
-
-        // Mise à jour optimiste
-        set((state) => ({
-          reports: [report, ...state.reports],
-        }));
-
-        // Invalider le cache des signalements puisqu'on en ajoute un
-        get().invalidateCache('reports');
-        get().invalidateCache('userStats'); // Les stats vont changer aussi
-
-        // Ajouter à la queue de sync avec userId
-        get().addPendingAction({
-          type: 'CREATE_REPORT',
-          data: { ...reportData, userId: currentUser.id },
-          maxRetries: 3,
-        });
-
-        // Tenter la sync immédiatement si en ligne
-        if (get().isOnline) {
-          await get().processPendingActions();
-        }
-
-        // Notification de succès local
-        get().addNotification({
-          type: 'success',
-          title: 'Signalement créé',
-          message: 'Votre signalement a été enregistré et sera synchronisé.',
-        });
       },
 
       updateReport: async (id, updates) => {
-        // Mise à jour optimiste
-        set((state) => ({
-          reports: state.reports.map((report) =>
-            report.id === id
-              ? { ...report, ...updates, updatedAt: new Date().toISOString() }
-              : report
-          ),
-        }));
+        try {
+          // Mise à jour optimiste
+          set((state) => ({
+            reports: state.reports.map((report) =>
+              report.id === id
+                ? { ...report, ...updates, updatedAt: new Date().toISOString() }
+                : report
+            ),
+          }));
 
-        // Ajouter à la queue de sync
-        get().addPendingAction({
-          type: 'UPDATE_REPORT',
-          data: { id, updates },
-          maxRetries: 3,
-        });
+          // Ajouter à la queue de sync
+          get().addPendingAction({
+            type: 'UPDATE_REPORT',
+            data: { id, updates },
+            maxRetries: 3,
+          });
 
-        if (get().isOnline) {
-          await get().processPendingActions();
+          // Notification de succès
+          get().addNotification({
+            type: 'success',
+            title: 'Signalement modifié',
+            message: 'Les modifications ont été enregistrées.',
+          });
+
+          if (get().isOnline) {
+            try {
+              await get().processPendingActions();
+            } catch (error) {
+              console.error('❌ Erreur lors de la synchronisation de la modification:', error);
+              get().addNotification({
+                type: 'warning',
+                title: 'Synchronisation échouée',
+                message: 'La modification sera synchronisée plus tard.',
+                persistent: false
+              });
+            }
+          }
+        } catch (error) {
+          get().handleCriticalError(error, 'modification de signalement');
         }
       },
 
       deleteReport: async (id) => {
-        const currentUser = get().currentUser;
-        if (!currentUser?.id) {
-          get().addNotification({
-            type: 'error',
-            title: 'Erreur',
-            message: 'Vous devez être connecté pour supprimer un signalement.',
+        try {
+          const currentUser = get().currentUser;
+          if (!currentUser?.id) {
+            get().addNotification({
+              type: 'error',
+              title: 'Erreur',
+              message: 'Vous devez être connecté pour supprimer un signalement.',
+            });
+            return;
+          }
+
+          // Mise à jour optimiste
+          set((state) => ({
+            reports: state.reports.filter((report) => report.id !== id),
+          }));
+
+          get().addPendingAction({
+            type: 'DELETE_REPORT',
+            data: { id, userId: currentUser.id },
+            maxRetries: 3,
           });
-          return;
+
+          if (get().isOnline) {
+            try {
+              await get().processPendingActions();
+            } catch (error) {
+              console.error('❌ Erreur lors de la synchronisation de la suppression:', error);
+              get().addNotification({
+                type: 'warning',
+                title: 'Synchronisation échouée',
+                message: 'La suppression sera synchronisée plus tard.',
+                persistent: false
+              });
+            }
+          }
+
+          get().addNotification({
+            type: 'success',
+            title: 'Signalement supprimé',
+            message: 'Le signalement a été supprimé.',
+          });
+        } catch (error) {
+          get().handleCriticalError(error, 'suppression de signalement');
         }
-
-        // Mise à jour optimiste
-        set((state) => ({
-          reports: state.reports.filter((report) => report.id !== id),
-        }));
-
-        get().addPendingAction({
-          type: 'DELETE_REPORT',
-          data: { id, userId: currentUser.id },
-          maxRetries: 3,
-        });
-
-        if (get().isOnline) {
-          await get().processPendingActions();
-        }
-
-        get().addNotification({
-          type: 'success',
-          title: 'Signalement supprimé',
-          message: 'Le signalement a été supprimé.',
-        });
       },
 
       confirmReport: async (reportId) => {
@@ -445,11 +485,25 @@ export const useAppStore = create<AppStore>()(
 
         } catch (error) {
           console.error('❌ Erreur lors de la vérification/création utilisateur:', error);
+          
+          // Notification d'erreur plus détaillée selon le type d'erreur
+          const errorMessage = error instanceof Error ? error.message : 'Erreur inconnue';
+          const isNetworkError = errorMessage.includes('fetch') || errorMessage.includes('network') || errorMessage.includes('connection');
+          
           get().addNotification({
-            type: 'warning',
-            title: 'Synchronisation échouée',
-            message: 'Votre profil sera synchronisé dès que possible.',
-            persistent: false
+            type: 'error',
+            title: isNetworkError ? 'Problème de connexion' : 'Erreur de synchronisation',
+            message: isNetworkError 
+              ? 'Vérifiez votre connexion internet. Votre profil sera synchronisé dès que possible.' 
+              : `Une erreur s'est produite lors de la synchronisation de votre profil. ${errorMessage}`,
+            persistent: true,
+            action: {
+              label: 'Réessayer',
+              onPress: () => {
+                console.log('🔄 Tentative de re-synchronisation utilisateur');
+                get().ensureUserInDatabase(get().currentUser);
+              }
+            }
           });
         }
       },
@@ -634,6 +688,35 @@ export const useAppStore = create<AppStore>()(
         })),
 
       clearNotifications: () => set({ notifications: [] }),
+
+      // Méthode utilitaire pour gérer les erreurs critiques
+      handleCriticalError: (error, context) => {
+        console.error(`❌ Erreur critique dans ${context}:`, error);
+        
+        const errorMessage = error instanceof Error ? error.message : 'Erreur inconnue';
+        const isNetworkError = errorMessage.includes('fetch') || errorMessage.includes('network') || errorMessage.includes('connection');
+        
+        get().addNotification({
+          type: 'error',
+          title: `Erreur dans ${context}`,
+          message: isNetworkError 
+            ? 'Problème de connexion réseau. Vérifiez votre connexion internet.' 
+            : `Une erreur inattendue s'est produite: ${errorMessage}`,
+          persistent: true,
+          action: {
+            label: 'Signaler le problème',
+            onPress: () => {
+              // Ici vous pourriez intégrer un système de rapport d'erreur
+              console.log('📧 Rapport d\'erreur demandé:', { error: errorMessage, context });
+              get().addNotification({
+                type: 'info',
+                title: 'Merci pour le signalement',
+                message: 'L\'erreur a été enregistrée pour analyse.',
+              });
+            }
+          }
+        });
+      },
 
       // UI actions
       setSelectedReport: (report) => set({ selectedReport: report }),
