@@ -346,6 +346,8 @@ export const useAppStore = create<AppStore>()(
             return;
           }
 
+          console.log(`🔍 [ensureUserInDatabase] Début pour: ${clerkUser.id}`);
+
           // Importer dynamiquement pour éviter les cycles de dépendance
           const { CloudUserService } = await import('../services/cloudUserService');
 
@@ -381,6 +383,7 @@ export const useAppStore = create<AppStore>()(
 
             // Mettre à jour le last_login
             await CloudUserService.recordUserActivity(clerkUser.id, 'login');
+            console.log(`✅ [ensureUserInDatabase] Utilisateur existant synchronisé: ${clerkUser.id}`);
             return;
           }
 

@@ -22,6 +22,13 @@ export const useUserSync = () => {
         return;
       }
 
+      // Vérifier si l'utilisateur a changé pour éviter les appels répétitifs
+      const currentUser = useAppStore.getState().currentUser;
+      if (currentUser?.id === user.id) {
+        console.log('👤 Utilisateur déjà synchronisé, ignorer');
+        return;
+      }
+
       try {
         console.log(`🔄 Synchronisation utilisateur: ${user.id}`);
         
@@ -33,11 +40,11 @@ export const useUserSync = () => {
       }
     };
 
-    // Déclencher la synchronisation après un court délai pour éviter les appels multiples
-    const timeoutId = setTimeout(syncUserToDatabase, 1000);
-
-    return () => clearTimeout(timeoutId);
-  }, [isSignedIn, user?.id, ensureUserInDatabase, setCurrentUser]);
+    // Exécuter immédiatement si l'utilisateur est connecté
+    if (isSignedIn && user?.id) {
+      syncUserToDatabase();
+    }
+  }, [isSignedIn, user?.id]); // Dépendances plus précises
 
   return {
     isSignedIn,

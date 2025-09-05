@@ -54,7 +54,9 @@ export default function SignInScreen() {
               return
             }
 
-            router.push('/')
+            // Forcer la navigation avec replace pour éviter les problèmes de stack
+            console.log('🚀 Navigation vers la page principale');
+            router.replace('/')
           },
         })
       } else {
@@ -62,6 +64,7 @@ export default function SignInScreen() {
         // there are missing requirements, such as MFA
         // Use the `signIn` or `signUp` returned from `startSSOFlow`
         // to handle next steps
+        console.log('⚠️ Pas de session créée, vérifier les requis');
       }
     } catch (err) {
       // See https://clerk.com/docs/custom-flows/error-handling
