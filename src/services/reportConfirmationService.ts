@@ -20,7 +20,8 @@ export class ReportConfirmationService {
       
       // Appeler directement le service cloud sans vérification de cache
       // Car la vérification est déjà faite dans CloudReportService
-      const success = await CloudReportService.confirmReport(reportId, userId);
+      const result = await CloudReportService.confirmReport(reportId, userId);
+      const success = result.success;
       
       if (success) {
         // Mettre à jour le cache local pour maintenir la cohérence

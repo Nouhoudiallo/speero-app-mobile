@@ -382,41 +382,89 @@ export const useAppStore = create<AppStore>()(
       ensureUserInDatabase: async (clerkUser) => {
         try {
           if (!clerkUser?.id) {
-            console.error('❌ Aucun utilisateur Clerk fourni');
+            console.error('❌ [ensureUserInDatabase] Aucun utilisateur Clerk fourni');
+            get().addNotification({
+              type: 'error',
+              title: 'Erreur d\'authentification',
+              message: 'Aucun utilisateur fourni pour la synchronisation.',
+              persistent: true
+            });
             return;
           }
 
           console.log(`🔍 [ensureUserInDatabase] Début pour: ${clerkUser.id}`);
+          console.log(`📋 [ensureUserInDatabase] Données utilisateur:`, {
+            id: clerkUser.id,
+            email: clerkUser.emailAddresses?.[0]?.emailAddress,
+            firstName: clerkUser.firstName,
+            lastName: clerkUser.lastName
+          });
 
           // Importer dynamiquement pour éviter les cycles de dépendance
           const { CloudUserService } = await import('../services/cloudUserService');
 
-          console.log(`🔍 Vérification existence utilisateur: ${clerkUser.id}`);
+          console.log(`🔍 [ensureUserInDatabase] Vérification existence utilisateur: ${clerkUser.id}`);
 
           // Vérifier si l'utilisateur existe déjà avec gestion d'erreur robuste
           let existingUser = null;
           let userCheckFailed = false;
+          let checkError = null;
 
           try {
             existingUser = await CloudUserService.getUserProfile(clerkUser.id);
-          } catch (checkError) {
-            console.warn('⚠️ Erreur lors de la vérification utilisateur:', checkError);
+            console.log(`📊 [ensureUserInDatabase] Résultat vérification:`, {
+              userExists: !!existingUser,
+              userId: existingUser?.id,
+              email: existingUser?.email
+            });
+          } catch (error) {
+            checkError = error;
+            console.warn('⚠️ [ensureUserInDatabase] Erreur lors de la vérification utilisateur:', error);
             userCheckFailed = true;
             
             // Si c'est une erreur réseau, on peut réessayer plus tard
-            const errorMessage = checkError instanceof Error ? checkError.message : 'Erreur inconnue';
+            const errorMessage = error instanceof Error ? error.message : 'Erreur inconnue';
             if (errorMessage.includes('fetch') || errorMessage.includes('network')) {
+              console.error('🌐 [ensureUserInDatabase] Erreur réseau détectée');
+              get().addNotification({
+                type: 'error',
+                title: 'Problème de connexion',
+                message: 'Impossible de vérifier votre profil en raison d\'un problème de connexion. Vérifiez votre internet.',
+                persistent: true,
+                action: {
+                  label: 'Réessayer',
+                  onPress: () => get().ensureUserInDatabase(clerkUser)
+                }
+              });
               throw new Error('Problème de connexion lors de la vérification utilisateur');
             }
           }
 
           if (userCheckFailed) {
             // Erreur de vérification, ne pas créer pour éviter les doublons
+            console.error('❌ [ensureUserInDatabase] Impossible de vérifier l\'utilisateur:', checkError);
+            get().addNotification({
+              type: 'error',
+              title: 'Erreur de base de données',
+              message: 'Impossible de vérifier votre profil dans la base de données. Détails dans la console.',
+              persistent: true,
+              action: {
+                label: 'Voir erreur',
+                onPress: () => console.error('[Error Details]', checkError)
+              }
+            });
             throw new Error('Impossible de vérifier l\'existence de l\'utilisateur en base');
           }
           
           if (existingUser) {
-            console.log(`✅ Utilisateur existant trouvé: ${existingUser.id}`);
+            console.log(`✅ [ensureUserInDatabase] Utilisateur existant trouvé: ${existingUser.id}`);
+            console.log(`📋 [ensureUserInDatabase] Détails utilisateur existant:`, {
+              email: existingUser.email,
+              firstName: existingUser.first_name,
+              lastName: existingUser.last_name,
+              hasCompletedOnboarding: existingUser.has_completed_onboarding,
+              lastLogin: existingUser.updated_at
+            });
             
             // Mettre à jour le store avec les données existantes
             set({ 
@@ -441,13 +489,19 @@ export const useAppStore = create<AppStore>()(
             });
 
             // Mettre à jour le last_login
-            await CloudUserService.recordUserActivity(clerkUser.id, 'login');
+            try {
+              await CloudUserService.recordUserActivity(clerkUser.id, 'login');
+              console.log(`✅ [ensureUserInDatabase] Last login mis à jour pour: ${clerkUser.id}`);
+            } catch (loginError) {
+              console.warn(`⚠️ [ensureUserInDatabase] Impossible de mettre à jour last_login:`, loginError);
+            }
+            
             console.log(`✅ [ensureUserInDatabase] Utilisateur existant synchronisé: ${clerkUser.id}`);
             return;
           }
 
           // Créer le nouvel utilisateur
-          console.log(`➕ Création nouvel utilisateur: ${clerkUser.id}`);
+          console.log(`➕ [ensureUserInDatabase] Création nouvel utilisateur: ${clerkUser.id}`);
           
           const userData = {
             id: clerkUser.id,
@@ -458,10 +512,18 @@ export const useAppStore = create<AppStore>()(
             phone_number: clerkUser.phoneNumbers?.[0]?.phoneNumber,
           };
 
+          console.log(`📋 [ensureUserInDatabase] Données à créer:`, userData);
+
           const newUser = await CloudUserService.createOrUpdateUser(userData);
           
           if (newUser) {
-            console.log(`✅ Nouvel utilisateur créé: ${newUser.id}`);
+            console.log(`✅ [ensureUserInDatabase] Nouvel utilisateur créé: ${newUser.id}`);
+            console.log(`📋 [ensureUserInDatabase] Détails utilisateur créé:`, {
+              email: newUser.email,
+              firstName: newUser.first_name,
+              lastName: newUser.last_name,
+              createdAt: newUser.created_at
+            });
             
             // Mettre à jour le store avec le nouvel utilisateur
             set({ 
@@ -487,8 +549,11 @@ export const useAppStore = create<AppStore>()(
 
             // Créer les statistiques par défaut avec service robuste
             try {
+              console.log(`📊 [ensureUserInDatabase] Création des statistiques par défaut pour: ${newUser.id}`);
               const { CloudUserStatsServiceRobust } = await import('../services/cloudUserStatsServiceRobust');
               const statsResult = await CloudUserStatsServiceRobust.createDefaultStatsWithFallback(newUser.id);
+              
+              console.log(`✅ [ensureUserInDatabase] Statistiques créées:`, statsResult);
               
               // Mettre à jour le store avec les statistiques créées (même si fallback)
               set(state => ({
@@ -498,9 +563,21 @@ export const useAppStore = create<AppStore>()(
                 } : null
               }));
               
-              console.log(`✅ Statistiques initialisées pour: ${newUser.id}`);
+              console.log(`✅ [ensureUserInDatabase] Statistiques initialisées pour: ${newUser.id}`);
             } catch (statsError) {
-              console.error(`❌ ERREUR CRITIQUE - Impossible d'initialiser les stats pour ${newUser.id}:`, statsError);
+              console.error(`❌ [ensureUserInDatabase] ERREUR CRITIQUE - Impossible d'initialiser les stats pour ${newUser.id}:`, statsError);
+              
+              // Afficher l'erreur à l'utilisateur pour debug
+              get().addNotification({
+                type: 'warning',
+                title: 'Statistiques non initialisées',
+                message: 'Votre profil a été créé mais les statistiques ne sont pas disponibles. Détails dans la console.',
+                persistent: false,
+                action: {
+                  label: 'Voir erreur',
+                  onPress: () => console.error('[Stats Error Details]', statsError)
+                }
+              });
               
               // Fallback final avec statistiques vides
               const fallbackStats = {
@@ -518,13 +595,6 @@ export const useAppStore = create<AppStore>()(
                   stats: fallbackStats
                 } : null
               }));
-              
-              get().addNotification({
-                type: 'warning',
-                title: 'Profil créé partiellement',
-                message: 'Votre compte a été créé mais certaines données ne sont pas encore disponibles.',
-                persistent: false
-              });
             }
 
             // Notification de bienvenue
@@ -534,38 +604,84 @@ export const useAppStore = create<AppStore>()(
               message: 'Votre compte a été créé avec succès. Vous pouvez maintenant signaler les problèmes de circulation.',
               persistent: false
             });
+            
+            console.log(`🎉 [ensureUserInDatabase] Processus terminé avec succès pour: ${newUser.id}`);
           } else {
-            console.error('❌ Échec de la création utilisateur');
+            console.error('❌ [ensureUserInDatabase] Échec de la création utilisateur - newUser est null');
             get().addNotification({
               type: 'error',
-              title: 'Erreur de synchronisation',
-              message: 'Impossible de créer votre profil. Certaines fonctionnalités peuvent être limitées.',
-              persistent: true
+              title: 'Erreur de création de profil',
+              message: 'Impossible de créer votre profil. La création a échoué sans erreur explicite.',
+              persistent: true,
+              action: {
+                label: 'Réessayer',
+                onPress: () => get().ensureUserInDatabase(clerkUser)
+              }
             });
           }
 
         } catch (error) {
-          console.error('❌ Erreur lors de la vérification/création utilisateur:', error);
+          console.error('❌ [ensureUserInDatabase] Erreur lors de la vérification/création utilisateur:', error);
+          
+          // Afficher les détails de l'erreur dans la console pour debug
+          console.error('[ensureUserInDatabase] Error details:', {
+            errorMessage: error instanceof Error ? error.message : 'Unknown error',
+            errorStack: error instanceof Error ? error.stack : undefined,
+            clerkUserId: clerkUser?.id,
+            timestamp: new Date().toISOString()
+          });
           
           // Notification d'erreur plus détaillée selon le type d'erreur
           const errorMessage = error instanceof Error ? error.message : 'Erreur inconnue';
           const isNetworkError = errorMessage.includes('fetch') || errorMessage.includes('network') || errorMessage.includes('connection');
+          const isRLSError = errorMessage.includes('42501') || errorMessage.includes('RLS') || errorMessage.includes('policy');
+          const isDatabaseError = errorMessage.includes('database') || errorMessage.includes('DB') || errorMessage.includes('sql');
           
-          get().addNotification({
-            type: 'error',
-            title: isNetworkError ? 'Problème de connexion' : 'Erreur de synchronisation',
-            message: isNetworkError 
-              ? 'Vérifiez votre connexion internet. Votre profil sera synchronisé dès que possible.' 
-              : `Une erreur s'est produite lors de la synchronisation de votre profil. ${errorMessage}`,
+          let notificationConfig = {
+            type: 'error' as const,
+            title: 'Erreur de synchronisation',
+            message: 'Une erreur s\'est produite lors de la synchronisation de votre profil.',
             persistent: true,
             action: {
               label: 'Réessayer',
               onPress: () => {
-                console.log('🔄 Tentative de re-synchronisation utilisateur');
-                get().ensureUserInDatabase(get().currentUser);
+                console.log('🔄 [ensureUserInDatabase] Tentative de re-synchronisation utilisateur');
+                get().ensureUserInDatabase(clerkUser);
               }
             }
-          });
+          };
+
+          if (isNetworkError) {
+            notificationConfig = {
+              ...notificationConfig,
+              title: 'Problème de connexion',
+              message: 'Vérifiez votre connexion internet. Votre profil sera synchronisé dès que possible.'
+            };
+          } else if (isRLSError) {
+            notificationConfig = {
+              ...notificationConfig,
+              title: 'Erreur de permissions',
+              message: 'Problème de permissions dans la base de données. Contactez le support technique.',
+              action: {
+                label: 'Voir détails',
+                onPress: () => console.error('[RLS Error Details]', error)
+              }
+            };
+          } else if (isDatabaseError) {
+            notificationConfig = {
+              ...notificationConfig,
+              title: 'Erreur de base de données',
+              message: 'Problème avec la base de données. Réessayez ou contactez le support.',
+              action: {
+                label: 'Debug',
+                onPress: () => console.error('[Database Error Details]', error)
+              }
+            };
+          } else {
+            notificationConfig.message = `Une erreur inattendue s'est produite: ${errorMessage}`;
+          }
+          
+          get().addNotification(notificationConfig);
         }
       },
 
