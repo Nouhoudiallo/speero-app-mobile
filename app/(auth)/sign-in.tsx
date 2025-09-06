@@ -6,8 +6,8 @@ import * as WebBrowser from 'expo-web-browser';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { AuthDebugConsole } from '../../src/components/AuthDebugConsole';
-import { ErrorDisplay } from '../../src/components/ErrorDisplay';
 import { AuthTestPanel } from '../../src/components/AuthTestPanel';
+import { ErrorDisplay } from '../../src/components/ErrorDisplay';
 export const useWarmUpBrowser = () => {
   useEffect(() => {
     // Preloads the browser for Android devices to reduce authentication load time
@@ -51,14 +51,21 @@ export default function SignInScreen() {
         // For web, defaults to current path
         // For native, you must pass a scheme, like AuthSession.makeRedirectUri({ scheme, path })
         // For more info, see https://docs.expo.dev/versions/latest/sdk/auth-session/#authsessionmakeredirecturioptions
-        redirectUrl: AuthSession.makeRedirectUri(),
+        redirectUrl: AuthSession.makeRedirectUri({ 
+          scheme: 'speero-driver',
+          path: '/oauth-native-callback'
+        }),
       })
 
       console.log('🔐 [SignIn] Résultat SSO:', { 
         createdSessionId: !!createdSessionId, 
         hasSetActive: !!setActive,
         hasSignIn: !!signIn,
-        hasSignUp: !!signUp
+        hasSignUp: !!signUp,
+        redirectUrl: AuthSession.makeRedirectUri({ 
+          scheme: 'speero-driver',
+          path: '/oauth-native-callback'
+        })
       });
 
       // If sign in was successful, set the active session

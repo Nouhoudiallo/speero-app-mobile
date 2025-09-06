@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/clerk-expo";
 import { Redirect, Slot } from "expo-router";
 import { useEffect, useState } from "react";
-import { View, Text, ActivityIndicator } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useUserSync } from "../../src/hooks/useUserSync";
 
 export default function AuthLayout() {
@@ -21,10 +21,11 @@ export default function AuthLayout() {
     // Attendre que Clerk soit complètement chargé et que l'utilisateur soit synchronisé
     if (isLoaded && isSignedIn && isReady && !isSyncing) {
       console.log('✅ [AuthLayout] Conditions remplies pour redirection');
+      // Délai plus long pour s'assurer que tout est bien initialisé dans l'APK
       const timeoutId = setTimeout(() => {
         console.log('🚀 [AuthLayout] Déclenchement de la redirection');
         setShouldRedirect(true);
-      }, 200); // Court délai pour s'assurer que tout est bien initialisé
+      }, 500); // Délai augmenté pour l'APK
 
       return () => clearTimeout(timeoutId);
     } else {
