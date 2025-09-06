@@ -17,7 +17,11 @@
         "NSMicrophoneUsageDescription": "Cette app peut utiliser le microphone pour enregistrer des notes audio.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.nouhoucode.speerodriver"
+      "bundleIdentifier": "com.nouhoucode.speerodriver",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -65,7 +69,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/icon.png",
+          "icon": "./assets/images/icon/ios-dark.png",
           "color": "#3B82F6",
           "defaultChannel": "default"
         }
