@@ -52,6 +52,9 @@ interface AppStore extends AppState {
   fetchUserStats: (forceRefresh?: boolean) => Promise<void>;
   refreshData: () => Promise<void>;
   initializeFromCache: () => void;
+  
+  // Actions - Initialization
+  setInitialized: (initialized: boolean) => void;
 }
 
 export const useAppStore = create<AppStore>()(
@@ -1006,30 +1009,28 @@ export const useAppStore = create<AppStore>()(
           const { CloudUserStatsService } = await import('../services/cloudUserStatsService');
           
           let cloudStats = null;
-          let retryCount = 0;
-          const maxRetries = 3;
           
-          // Retry logic pour gérer les problèmes de synchronisation utilisateur
-          while (!cloudStats && retryCount < maxRetries) {
-            try {
-              cloudStats = await CloudUserStatsService.getUserStats(currentUser.id);
-              
-              if (!cloudStats && retryCount < maxRetries - 1) {
-                console.warn(`⚠️ Tentative ${retryCount + 1}/${maxRetries} - Statistiques non disponibles, retry dans 1s...`);
-                await new Promise(resolve => setTimeout(resolve, 1000));
-                retryCount++;
-              } else {
-                break;
-              }
-            } catch (error) {
-              console.warn(`⚠️ Erreur tentative ${retryCount + 1}/${maxRetries}:`, error);
-              if (retryCount < maxRetries - 1) {
-                await new Promise(resolve => setTimeout(resolve, 1000));
-                retryCount++;
-              } else {
-                break;
-              }
-            }
+          // Tentative unique avec fallback rapide pour éviter les longs délais
+          try {
+            cloudStats = await Promise.race([
+              CloudUserStatsService.getUserStats(currentUser.id),
+              new Promise((_, reject) => 
+                setTimeout(() => reject(new Error('Timeout stats')), 3000)
+              )
+            ]) as any;
+          } catch (error) {
+            console.warn('⚠️ Impossible de charger les statistiques, utilisation des valeurs par défaut:', error);
+            // Fallback immédiat avec des stats vides
+            cloudStats = {
+              totalReports: 0,
+              totalConfirmations: 0,
+              recentReports: 0,
+              rank: 1,
+              level: 1,
+              badges: [],
+              points: 0,
+              streakDays: 0
+            };
           }
           
           if (cloudStats) {
@@ -1076,6 +1077,11 @@ export const useAppStore = create<AppStore>()(
         } finally {
           set({ isRefreshing: false });
         }
+      },
+
+      // Initialization actions
+      setInitialized: (initialized: boolean) => {
+        set({ isInitialized: initialized });
       },
     }),
     {

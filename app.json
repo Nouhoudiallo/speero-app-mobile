@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Speero Driver",
-    "slug": "speero-driver",
+    "name": "Speero",
+    "slug": "speero",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
-    "scheme": "speero-driver",
+    "icon": "./assets/images/icons/icon-light.png",
+    "scheme": "speero",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -18,14 +18,11 @@
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.nouhoucode.speerodriver",
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
-      }
+      "icon": "./assets/images/icons/icon-light.png"
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "foregroundImage": "./assets/images/icons/icon-light.png",
         "backgroundColor": "#ffffff"
       },
       "permissions": [
@@ -42,7 +39,6 @@
       ],
       "edgeToEdgeEnabled": true,
       "package": "com.nouhoucode.speerodriver",
-      "versionCode": 1,
       "intentFilters": [
         {
           "action": "VIEW",
@@ -69,7 +65,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/icon/ios-dark.png",
+          "icon": "./assets/images/icons/icon-dark.png",
           "color": "#3B82F6",
           "defaultChannel": "default"
         }

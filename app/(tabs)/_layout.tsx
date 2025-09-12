@@ -3,26 +3,50 @@ import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Redirect, Tabs } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
+import { AppLoadingScreen } from '../../src/components/AppLoadingScreen';
 import OnboardingScreen from '../../src/components/OnboardingScreen';
+import { useAppInitialization } from '../../src/hooks/useAppInitialization';
 import { useOnboarding } from '../../src/hooks/useOnboarding';
 
 export default function TabLayout() {
   const { isSignedIn } = useAuth();
   const { shouldShowOnboarding, isChecking, completeOnboarding } = useOnboarding();
+  
+  // Initialisation des données SEULEMENT après authentification
+  const { isInitializing, isReady, initError } = useAppInitialization();
 
-  console.log('🔍 TabLayout - isSignedIn:', isSignedIn, 'isChecking:', isChecking, 'shouldShowOnboarding:', shouldShowOnboarding);
+  console.log('🔍 TabLayout - isSignedIn:', isSignedIn, 'isChecking:', isChecking, 'shouldShowOnboarding:', shouldShowOnboarding, 'isInitializing:', isInitializing, 'isReady:', isReady);
 
   if (!isSignedIn) {
     return <Redirect href={"/sign-in"} />;
   }
 
+  // Afficher l'écran de chargement pendant l'initialisation des données
+  if (isInitializing || !isReady) {
+    console.log('⏳ Initialisation des données...');
+    return (
+      <AppLoadingScreen 
+        message="Chargement de vos données..." 
+      />
+    );
+  }
+
+  // Afficher l'erreur d'initialisation si nécessaire
+  if (initError) {
+    return (
+      <AppLoadingScreen 
+        message={`Erreur: ${initError}`}
+      />
+    );
+  }
+
   // Affichage du loader pendant la vérification du statut d'onboarding
   if (isChecking) {
-    console.log('⏳ Affichage du loader de vérification...');
+    console.log('⏳ Vérification du statut d\'onboarding...');
     return (
       <View className="flex-1 items-center justify-center bg-white">
         <ActivityIndicator size="large" color="#3B82F6" />
-        <Text className="text-gray-600 mt-4">Préparation de votre expérience...</Text>
+        <Text className="text-gray-600 mt-4">Finalisation...</Text>
       </View>
     );
   }
@@ -34,6 +58,8 @@ export default function TabLayout() {
   }
 
   console.log('📱 Affichage de l\'application principale...');
+  
+  // Utiliser les tabs classiques sur toutes les plateformes
   return (
     <Tabs 
       screenOptions={{ 

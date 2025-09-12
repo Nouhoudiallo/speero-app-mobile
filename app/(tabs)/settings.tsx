@@ -4,15 +4,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Linking,
-    Modal,
-    ScrollView,
-    Switch,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Linking,
+  ScrollView,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import PermissionManager from '../../src/utils/permissionManager';
 
@@ -44,10 +43,6 @@ export default function Settings() {
   const [loading, setLoading] = useState(true);
   const [hasNotificationPermission, setHasNotificationPermission] = useState(false);
   const [hasLocationPermission, setHasLocationPermission] = useState(false);
-  const [showDiagnostic, setShowDiagnostic] = useState(false);
-  const [showSyncDiagnostic, setShowSyncDiagnostic] = useState(false);
-  const [showMigrationManager, setShowMigrationManager] = useState(false);
-  const [showTestRunner, setShowTestRunner] = useState(false);
 
   useEffect(() => {
     loadSettings();
@@ -246,22 +241,20 @@ export default function Settings() {
         onToggle={(value) => saveSettings({ vibrationEnabled: value })}
         disabled={!settings.pushNotifications}
       />
-      {settings.pushNotifications && (
-        <SettingItem
-          icon="send"
-          title="Tester les notifications"
-          description="Envoyer une notification de test"
-          type="button"
-          onPress={async () => {
-            try {
-              await PermissionManager.scheduleTestNotification();
-              Alert.alert('Test envoyé', 'Une notification de test a été programmée.');
-            } catch (error) {
-              Alert.alert('Erreur', 'Impossible d\'envoyer la notification de test.');
-            }
-          }}
-        />
-      )}
+      <SettingItem
+        icon="send"
+        title="Test rapide"
+        description="Envoyer une notification de test simple"
+        type="button"
+        onPress={async () => {
+          try {
+            await PermissionManager.scheduleTestNotification();
+            Alert.alert('Test envoyé', 'Une notification de test a été programmée.');
+          } catch (error) {
+            Alert.alert('Erreur', 'Impossible d\'envoyer la notification de test. Vérifiez que vous utilisez un development build.');
+          }
+        }}
+      />
 
       {/* Localisation */}
       <SectionHeader title="Localisation" />
@@ -421,34 +414,6 @@ export default function Settings() {
           Alert.alert('Évaluer l\'application', 'Fonctionnalité à implémenter pour rediriger vers l\'App Store');
         }}
       />
-      <SettingItem
-        icon="wrench"
-        title="Diagnostic des permissions"
-        description="Vérifier le statut des permissions"
-        type="button"
-        onPress={() => setShowDiagnostic(true)}
-      />
-      <SettingItem
-        icon="cloud"
-        title="Diagnostic de synchronisation"
-        description="Vérifier l'état de la synchronisation"
-        type="button"
-        onPress={() => setShowSyncDiagnostic(true)}
-      />
-      <SettingItem
-        icon="database"
-        title="Migration Hybride"
-        description="Résoudre les erreurs UUID avec Drizzle + Supabase"
-        type="button"
-        onPress={() => setShowMigrationManager(true)}
-      />
-      <SettingItem
-        icon="flask"
-        title="Tests Hybrides"
-        description="Tester l'architecture Drizzle + Supabase"
-        type="button"
-        onPress={() => setShowTestRunner(true)}
-      />
 
       {/* Déconnexion */}
       <SectionHeader title="Compte" />
@@ -464,102 +429,6 @@ export default function Settings() {
 
       {/* Espace en bas pour la navigation */}
       <View className="h-20" />
-
-      {/* Modal de diagnostic */}
-      <Modal
-        visible={showDiagnostic}
-        animationType="slide"
-        presentationStyle="fullScreen"
-      >
-        <View className="flex-1 bg-white">
-          <View className="flex-row items-center justify-between p-4 border-b border-gray-200">
-            <Text className="text-xl font-bold">Diagnostic des permissions</Text>
-            <TouchableOpacity
-              onPress={() => setShowDiagnostic(false)}
-              className="p-2"
-            >
-              <FontAwesome name="close" size={24} color="#666" />
-            </TouchableOpacity>
-          </View>
-          <View className="flex-1 items-center justify-center p-6">
-            <Text className="text-gray-600 text-center">
-              Fonctionnalité de diagnostic des permissions sera disponible prochainement.
-            </Text>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal de diagnostic de synchronisation */}
-      <Modal
-        visible={showSyncDiagnostic}
-        animationType="slide"
-        presentationStyle="fullScreen"
-      >
-        <View className="flex-1 bg-white">
-          <View className="flex-row items-center justify-between p-4 border-b border-gray-200">
-            <Text className="text-xl font-bold">Diagnostic Sync</Text>
-            <TouchableOpacity
-              onPress={() => setShowSyncDiagnostic(false)}
-              className="p-2"
-            >
-              <FontAwesome name="close" size={24} color="#666" />
-            </TouchableOpacity>
-          </View>
-          <View className="flex-1 items-center justify-center p-6">
-            <Text className="text-gray-600 text-center">
-              Diagnostic de synchronisation non disponible en mode cloud.
-            </Text>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal de migration hybride */}
-      <Modal
-        visible={showMigrationManager}
-        animationType="slide"
-        presentationStyle="fullScreen"
-      >
-        <View className="flex-1 bg-white">
-          <View className="flex-row items-center justify-between p-4 border-b border-gray-200 pt-12">
-            <Text className="text-xl font-bold">Migration Cloud</Text>
-            <TouchableOpacity
-              onPress={() => setShowMigrationManager(false)}
-              className="p-2"
-            >
-              <FontAwesome name="close" size={24} color="#666" />
-            </TouchableOpacity>
-          </View>
-          <View className="flex-1 items-center justify-center p-6">
-            <Text className="text-gray-600 text-center">
-              L'application utilise maintenant une architecture 100% cloud.
-            </Text>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal de test hybride */}
-      <Modal
-        visible={showTestRunner}
-        animationType="slide"
-        presentationStyle="fullScreen"
-      >
-        <View className="flex-1 bg-white">
-          <View className="flex-row items-center justify-between p-4 border-b border-gray-200 pt-12">
-            <Text className="text-xl font-bold">Tests Hybrides</Text>
-            <TouchableOpacity
-              onPress={() => setShowTestRunner(false)}
-              className="p-2"
-            >
-              <FontAwesome name="close" size={24} color="#666" />
-            </TouchableOpacity>
-          </View>
-          <View className="flex-1 items-center justify-center p-6">
-            <Text className="text-gray-600 text-center">
-              Tests hybrides non nécessaires en mode cloud.
-            </Text>
-          </View>
-        </View>
-      </Modal>
     </ScrollView>
   );
 }

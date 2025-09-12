@@ -1,7 +1,15 @@
+import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Location from 'expo-location';
-import * as Notifications from 'expo-notifications';
 import { Alert, Linking } from 'react-native';
+
+// Import conditionnel pour expo-notifications
+let Notifications: any = null;
+try {
+  Notifications = require('expo-notifications');
+} catch (error) {
+  console.warn('expo-notifications not available in this environment');
+}
 
 export interface PermissionStatus {
   notifications: boolean;
@@ -11,10 +19,16 @@ export interface PermissionStatus {
 
 export class PermissionManager {
   static async checkAllPermissions(): Promise<PermissionStatus> {
-    const [notificationStatus, locationStatus] = await Promise.all([
-      Notifications.getPermissionsAsync(),
-      Location.getForegroundPermissionsAsync(),
-    ]);
+    const locationStatus = await Location.getForegroundPermissionsAsync();
+    
+    let notificationStatus = { status: 'denied' };
+    if (Notifications && !this.isExpoGo()) {
+      try {
+        notificationStatus = await Notifications.getPermissionsAsync();
+      } catch (error) {
+        console.warn('Could not check notification permissions:', error);
+      }
+    }
 
     return {
       notifications: notificationStatus.status === 'granted',
@@ -22,7 +36,27 @@ export class PermissionManager {
     };
   }
 
+  static isExpoGo(): boolean {
+    return Constants.appOwnership === 'expo';
+  }
+
   static async requestNotificationPermission(): Promise<boolean> {
+    if (this.isExpoGo()) {
+      Alert.alert(
+        'Notifications non supportées',
+        'Les notifications ne fonctionnent pas dans Expo Go. Créez un development build pour tester les notifications.'
+      );
+      return false;
+    }
+
+    if (!Notifications) {
+      Alert.alert(
+        'Erreur',
+        'Le module de notifications n\'est pas disponible.'
+      );
+      return false;
+    }
+
     if (!Device.isDevice) {
       Alert.alert(
         'Erreur',
@@ -31,38 +65,44 @@ export class PermissionManager {
       return false;
     }
 
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    
-    if (existingStatus === 'granted') {
-      return true;
+    try {
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      
+      if (existingStatus === 'granted') {
+        return true;
+      }
+
+      const { status } = await Notifications.requestPermissionsAsync({
+        ios: {
+          allowAlert: true,
+          allowBadge: true,
+          allowSound: true,
+          allowDisplayInCarPlay: false,
+          allowCriticalAlerts: false,
+          provideAppNotificationSettings: false,
+          allowProvisional: false,
+        },
+      });
+
+      if (status === 'granted') {
+        return true;
+      }
+
+      Alert.alert(
+        'Permission refusée',
+        'Pour recevoir des notifications importantes, veuillez activer les notifications dans les paramètres.',
+        [
+          { text: 'Plus tard', style: 'cancel' },
+          { text: 'Ouvrir Paramètres', onPress: () => Linking.openSettings() },
+        ]
+      );
+
+      return false;
+    } catch (error) {
+      console.error('Erreur lors de la demande de permission:', error);
+      Alert.alert('Erreur', 'Impossible de demander les permissions de notification.');
+      return false;
     }
-
-    const { status } = await Notifications.requestPermissionsAsync({
-      ios: {
-        allowAlert: true,
-        allowBadge: true,
-        allowSound: true,
-        allowDisplayInCarPlay: false,
-        allowCriticalAlerts: false,
-        provideAppNotificationSettings: false,
-        allowProvisional: false,
-      },
-    });
-
-    if (status === 'granted') {
-      return true;
-    }
-
-    Alert.alert(
-      'Permission refusée',
-      'Pour recevoir des notifications importantes, veuillez activer les notifications dans les paramètres.',
-      [
-        { text: 'Plus tard', style: 'cancel' },
-        { text: 'Ouvrir Paramètres', onPress: () => Linking.openSettings() },
-      ]
-    );
-
-    return false;
   }
 
   static async requestLocationPermission(): Promise<boolean> {
@@ -119,6 +159,19 @@ export class PermissionManager {
   }
 
   static async scheduleTestNotification(): Promise<void> {
+    if (this.isExpoGo()) {
+      Alert.alert(
+        'Non supporté',
+        'Les notifications ne fonctionnent pas dans Expo Go. Utilisez un development build.'
+      );
+      return;
+    }
+
+    if (!Notifications) {
+      Alert.alert('Erreur', 'Module de notifications non disponible.');
+      return;
+    }
+
     try {
       await Notifications.scheduleNotificationAsync({
         content: {
@@ -129,6 +182,7 @@ export class PermissionManager {
       });
     } catch (error) {
       console.error('Erreur lors de la programmation de la notification:', error);
+      Alert.alert('Erreur', 'Impossible de programmer la notification de test.');
     }
   }
 

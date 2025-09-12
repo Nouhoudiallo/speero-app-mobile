@@ -4,12 +4,12 @@ import * as Linking from 'expo-linking';
 import { Stack } from "expo-router";
 import { useEffect } from 'react';
 import "../global.css";
-import { AuthDebugConsole } from "../src/components/AuthDebugConsole";
 import "../src/config/reanimated";
 import { useUserSync } from "../src/hooks/useUserSync";
 
 function AppContent() {
   // Hook pour synchroniser automatiquement l'utilisateur avec la base de données
+  // (garder la logique originale qui fonctionnait pour l'APK)
   useUserSync();
 
   // Gestion des deep links pour l'authentification
@@ -41,9 +41,6 @@ function AppContent() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack>
-      
-      {/* Debug Console - visible only in development */}
-      {__DEV__ && <AuthDebugConsole visible={true} />}
     </>
   );
 }

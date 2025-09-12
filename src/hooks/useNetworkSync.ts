@@ -12,7 +12,7 @@ export const useNetworkSync = () => {
       setOnlineStatus(isOnline ?? false);
     });
 
-    // Sync périodique en arrière-plan
+    // Sync périodique en arrière-plan (seulement pour les actions en attente)
     const syncInterval = setInterval(() => {
       processPendingActions();
     }, 30000); // Toutes les 30 secondes
@@ -22,25 +22,4 @@ export const useNetworkSync = () => {
       clearInterval(syncInterval);
     };
   }, [setOnlineStatus, processPendingActions]);
-};
-
-export const useAppInitialization = () => {
-  const { fetchReports, fetchUserStats, processPendingActions } = useAppStore();
-
-  useEffect(() => {
-    const initializeApp = async () => {
-      try {
-        // Charger les données initiales
-        await Promise.all([
-          fetchReports(),
-          fetchUserStats(),
-          processPendingActions(),
-        ]);
-      } catch (error) {
-        console.error('Error initializing app:', error);
-      }
-    };
-
-    initializeApp();
-  }, []);
 };

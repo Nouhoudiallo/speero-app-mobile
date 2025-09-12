@@ -5,7 +5,6 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { AuthDebugConsole } from '../../src/components/AuthDebugConsole';
 import { AuthTestPanel } from '../../src/components/AuthTestPanel';
 import { ErrorDisplay } from '../../src/components/ErrorDisplay';
 export const useWarmUpBrowser = () => {
@@ -178,9 +177,6 @@ export default function SignInScreen() {
           En vous connectant, vous acceptez nos conditions d'utilisation et notre politique de confidentialité
         </Text>
       </View>
-
-      {/* Debug Console - visible only in development */}
-      <AuthDebugConsole visible={__DEV__} />
 
       {/* Test Panel - visible only in development */}
       {__DEV__ && <AuthTestPanel />}
