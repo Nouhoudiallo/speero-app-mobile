@@ -4,6 +4,7 @@
  * et calcule les statistiques à la volée depuis les tables reports et report_confirmations
  */
 import { SupabaseService } from './supabaseService';
+import Logger from '../utils/logger';
 
 export interface UserStatsDisplay {
   totalReports: number;
@@ -25,10 +26,10 @@ export class CloudUserStatsServiceFixed {
    */
   static async getUserStats(userId: string): Promise<UserStatsDisplay | null> {
     try {
-      console.log(`☁️ Récupération des statistiques pour l'utilisateur: ${userId}`);
+      Logger.debug(`☁️ Récupération des statistiques pour l'utilisateur: ${userId}`);
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return null;
       }
 
@@ -48,14 +49,14 @@ export class CloudUserStatsServiceFixed {
           streakDays: 0
         };
 
-        console.log(`✅ Statistiques par défaut pour ${userId}:`, defaultStats);
+        Logger.debug(`✅ Statistiques par défaut pour ${userId}:`, defaultStats);
         return defaultStats;
       }
 
-      console.log(`✅ Statistiques calculées pour ${userId}:`, stats);
+      Logger.debug(`✅ Statistiques calculées pour ${userId}:`, stats);
       return stats;
     } catch (error) {
-      console.error('❌ Erreur service statistiques:', error);
+      Logger.error('❌ Erreur service statistiques:', error);
       
       // En cas d'erreur, retourner des stats par défaut
       return {
@@ -77,10 +78,10 @@ export class CloudUserStatsServiceFixed {
    */
   static async calculateRealTimeStats(userId: string): Promise<UserStatsDisplay | null> {
     try {
-      console.log(`🧮 Calcul des statistiques en temps réel pour: ${userId}`);
+      Logger.debug(`🧮 Calcul des statistiques en temps réel pour: ${userId}`);
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return null;
       }
 
@@ -130,10 +131,10 @@ export class CloudUserStatsServiceFixed {
         streakDays: 1 // Valeur par défaut
       };
 
-      console.log(`✅ Statistiques calculées pour ${userId}:`, displayStats);
+      Logger.debug(`✅ Statistiques calculées pour ${userId}:`, displayStats);
       return displayStats;
     } catch (error) {
-      console.error('❌ Erreur calcul statistiques:', error);
+      Logger.error('❌ Erreur calcul statistiques:', error);
       return null;
     }
   }
@@ -169,20 +170,20 @@ export class CloudUserStatsServiceFixed {
    */
   static async updateUserActivity(userId: string): Promise<boolean> {
     try {
-      console.log(`📅 Mise à jour de l'activité pour: ${userId} (mode simplifié)`);
+      Logger.debug(`📅 Mise à jour de l'activité pour: ${userId} (mode simplifié)`);
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return false;
       }
 
       // Pour le moment, nous n'écrivons rien dans user_stats
       // On pourrait ici mettre à jour la table users avec last_login
       
-      console.log(`✅ Activité simulée pour ${userId}`);
+      Logger.debug(`✅ Activité simulée pour ${userId}`);
       return true;
     } catch (error) {
-      console.error('❌ Erreur service mise à jour activité:', error);
+      Logger.error('❌ Erreur service mise à jour activité:', error);
       return false;
     }
   }
@@ -192,14 +193,14 @@ export class CloudUserStatsServiceFixed {
    */
   static async getGlobalRanking(limit: number = 10): Promise<UserStatsDisplay[]> {
     try {
-      console.log(`🏆 Récupération du classement global (top ${limit}) - mode simplifié`);
+      Logger.debug(`🏆 Récupération du classement global (top ${limit}) - mode simplifié`);
 
       // Pour le moment, retourner un classement vide ou simulé
       // En production, il faudrait calculer les stats pour tous les utilisateurs
       
       return [];
     } catch (error) {
-      console.error('❌ Erreur service classement:', error);
+      Logger.error('❌ Erreur service classement:', error);
       return [];
     }
   }

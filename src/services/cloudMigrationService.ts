@@ -1,3 +1,4 @@
+import Logger from '../utils/logger';
 /**
  * Service de migration vers l'architecture 100% Cloud
  * Permet de transférer les données locales vers Supabase
@@ -23,7 +24,7 @@ export class CloudMigrationService {
     migratedConfirmations: number;
     errors: string[];
   }> {
-    console.log('🚀 Début migration cloud complète...');
+    Logger.debug('🚀 Début migration cloud complète...');
     
     const result = {
       success: false,
@@ -54,7 +55,7 @@ export class CloudMigrationService {
 
           if (cloudReport) {
             result.migratedReports++;
-            console.log(`✅ Signalement migré: ${report.title}`);
+            Logger.debug(`✅ Signalement migré: ${report.title}`);
           } else {
             result.errors.push(`Échec migration signalement: ${report.title}`);
           }
@@ -66,7 +67,7 @@ export class CloudMigrationService {
       // 2. Nettoyer les données locales après migration réussie
       if (result.migratedReports > 0 && result.errors.length === 0) {
         await this.cleanupLocalData();
-        console.log('🧹 Données locales nettoyées');
+        Logger.debug('🧹 Données locales nettoyées');
       }
 
       // 3. Marquer la migration comme terminée
@@ -75,11 +76,11 @@ export class CloudMigrationService {
 
       result.success = result.errors.length === 0;
       
-      console.log(`🎉 Migration terminée: ${result.migratedReports} signalements migrés`);
+      Logger.debug(`🎉 Migration terminée: ${result.migratedReports} signalements migrés`);
       return result;
 
     } catch (error) {
-      console.error('❌ Erreur lors de la migration:', error);
+      Logger.error('❌ Erreur lors de la migration:', error);
       result.errors.push(`Erreur générale: ${error}`);
       return result;
     }
@@ -103,7 +104,7 @@ export class CloudMigrationService {
   static async resetMigrationStatus(): Promise<void> {
     await AsyncStorage.removeItem('migration_to_cloud_completed');
     await AsyncStorage.removeItem('migration_date');
-    console.log('🔄 Statut de migration réinitialisé');
+    Logger.sync('🔄 Statut de migration réinitialisé');
   }
 
   /**
@@ -124,7 +125,7 @@ export class CloudMigrationService {
 
       return [];
     } catch (error) {
-      console.error('Erreur lecture signalements locaux:', error);
+      Logger.error('Erreur lecture signalements locaux:', error);
       return [];
     }
   }
@@ -150,9 +151,9 @@ export class CloudMigrationService {
       // Si vous avez une base SQLite locale, vous pouvez la supprimer ici
       // await DrizzleService.clearAllData();
 
-      console.log(`🗑️ ${keysToRemove.length} clés locales supprimées`);
+      Logger.debug(`🗑️ ${keysToRemove.length} clés locales supprimées`);
     } catch (error) {
-      console.error('Erreur nettoyage données locales:', error);
+      Logger.error('Erreur nettoyage données locales:', error);
     }
   }
 
@@ -190,7 +191,7 @@ export class CloudMigrationService {
    */
   static async autoMigrateOnStartup(userId: string): Promise<void> {
     if (!userId) {
-      console.warn('⚠️ Migration automatique ignorée: pas d\'ID utilisateur');
+      Logger.warn('⚠️ Migration automatique ignorée: pas d\'ID utilisateur');
       return;
     }
 
@@ -198,18 +199,18 @@ export class CloudMigrationService {
       const migrationInfo = await this.getMigrationInfo();
       
       if (!migrationInfo.completed && migrationInfo.canMigrate) {
-        console.log('🔄 Migration automatique détectée...');
+        Logger.sync('🔄 Migration automatique détectée...');
         
         const result = await this.performFullMigration(userId);
         
         if (result.success) {
-          console.log('✅ Migration automatique réussie');
+          Logger.debug('✅ Migration automatique réussie');
         } else {
-          console.error('❌ Échec migration automatique:', result.errors);
+          Logger.error('❌ Échec migration automatique:', result.errors);
         }
       }
     } catch (error) {
-      console.error('Erreur migration automatique:', error);
+      Logger.error('Erreur migration automatique:', error);
     }
   }
 }

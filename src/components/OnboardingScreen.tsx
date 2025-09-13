@@ -43,14 +43,14 @@ const slides: OnboardingSlide[] = [
     id: 4,
     title: "Confirmez les signalements",
     description: "Aidez la communauté en confirmant les signalements que vous croisez sur votre route",
-    icon: <AntDesign name="checkcircle" size={80} color="#8B5CF6" />,
+    icon: <AntDesign name="check-circle" size={80} color="#8B5CF6" />,
     color: "#8B5CF6"
   },
   {
     id: 5,
     title: "Gagnez des points",
     description: "Plus vous participez, plus vous gagnez de points et débloquez des badges !",
-    icon: <AntDesign name="Trophy" size={80} color="#F59E0B" />,
+    icon: <AntDesign name="trophy" size={80} color="#F59E0B" />,
     color: "#F59E0B"
   }
 ];
@@ -159,7 +159,7 @@ export default function OnboardingScreen({ onComplete }: OnboardingScreenProps) 
             }}
           >
             <AntDesign 
-              name="arrowleft" 
+              name="arrow-left" 
               size={24} 
               color={currentIndex === 0 ? '#9CA3AF' : currentSlide.color} 
             />
@@ -187,7 +187,7 @@ export default function OnboardingScreen({ onComplete }: OnboardingScreenProps) 
             }}
           >
             <AntDesign 
-              name={currentIndex === slides.length - 1 ? "check" : "arrowright"} 
+              name={currentIndex === slides.length - 1 ? "check" : "arrow-right"} 
               size={24} 
               color={currentSlide.color} 
             />

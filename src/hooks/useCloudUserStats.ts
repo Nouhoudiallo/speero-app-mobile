@@ -5,6 +5,7 @@
 import { useUser } from '@clerk/clerk-expo';
 import { useCallback, useEffect, useState } from 'react';
 import { CloudUserStatsService, type UserStatsDisplay } from '../services/cloudUserStatsService';
+import Logger from '../utils/logger';
 
 export const useCloudUserStats = (autoRefresh: boolean = true) => {
   const { user } = useUser();
@@ -27,19 +28,19 @@ export const useCloudUserStats = (autoRefresh: boolean = true) => {
     setError(null);
 
     try {
-      console.log(`📊 Chargement des statistiques persistantes pour: ${user.id}`);
+      Logger.debug(`📊 Chargement des statistiques persistantes pour: ${user.id}`);
       
       // Récupérer les statistiques depuis la base de données
       const cloudStats = await CloudUserStatsService.getUserStats(user.id);
       
       if (cloudStats) {
         setStats(cloudStats);
-        console.log('✅ Statistiques persistantes chargées:', cloudStats);
+        Logger.debug('✅ Statistiques persistantes chargées:', cloudStats);
       } else {
         setError('Impossible de charger les statistiques');
       }
     } catch (err) {
-      console.error('❌ Erreur chargement statistiques persistantes:', err);
+      Logger.error('❌ Erreur chargement statistiques persistantes:', err);
       setError('Erreur lors du chargement des statistiques');
     } finally {
       setLoading(false);
@@ -53,7 +54,7 @@ export const useCloudUserStats = (autoRefresh: boolean = true) => {
     if (!user?.id) return;
 
     try {
-      console.log(`🔄 Rafraîchissement forcé des statistiques pour: ${user.id}`);
+      Logger.debug(`🔄 Rafraîchissement forcé des statistiques pour: ${user.id}`);
       
       // Forcer le recalcul et la mise à jour
       await CloudUserStatsService.updateUserStats(user.id);
@@ -61,9 +62,9 @@ export const useCloudUserStats = (autoRefresh: boolean = true) => {
       // Recharger les statistiques mises à jour
       await loadStats(false);
       
-      console.log('✅ Statistiques rafraîchies avec succès');
+      Logger.debug('✅ Statistiques rafraîchies avec succès');
     } catch (err) {
-      console.error('❌ Erreur rafraîchissement statistiques:', err);
+      Logger.error('❌ Erreur rafraîchissement statistiques:', err);
       setError('Erreur lors du rafraîchissement');
     }
   }, [user?.id, loadStats]);
@@ -75,21 +76,21 @@ export const useCloudUserStats = (autoRefresh: boolean = true) => {
     if (!user?.id) return false;
 
     try {
-      console.log(`🏆 Ajout du badge "${badgeName}" pour: ${user.id}`);
+      Logger.debug(`🏆 Ajout du badge "${badgeName}" pour: ${user.id}`);
       
       const success = await CloudUserStatsService.addBadge(user.id, badgeName);
       
       if (success) {
         // Recharger les statistiques pour afficher le nouveau badge
         await loadStats(false);
-        console.log(`✅ Badge "${badgeName}" ajouté avec succès`);
+        Logger.debug(`✅ Badge "${badgeName}" ajouté avec succès`);
         return true;
       } else {
-        console.error(`❌ Échec ajout badge "${badgeName}"`);
+        Logger.error(`❌ Échec ajout badge "${badgeName}"`);
         return false;
       }
     } catch (err) {
-      console.error('❌ Erreur ajout badge:', err);
+      Logger.error('❌ Erreur ajout badge:', err);
       return false;
     }
   }, [user?.id, loadStats]);
@@ -101,16 +102,16 @@ export const useCloudUserStats = (autoRefresh: boolean = true) => {
     if (!user?.id) return;
 
     try {
-      console.log(`📅 Mise à jour de l'activité pour: ${user.id}`);
+      Logger.debug(`📅 Mise à jour de l'activité pour: ${user.id}`);
       
       await CloudUserStatsService.updateUserActivity(user.id);
       
       // Recharger les statistiques pour obtenir le nouveau streak
       await loadStats(false);
       
-      console.log('✅ Activité mise à jour avec succès');
+      Logger.debug('✅ Activité mise à jour avec succès');
     } catch (err) {
-      console.error('❌ Erreur mise à jour activité:', err);
+      Logger.error('❌ Erreur mise à jour activité:', err);
     }
   }, [user?.id, loadStats]);
 
@@ -153,14 +154,14 @@ export const useGlobalRanking = (limit: number = 10) => {
     setError(null);
 
     try {
-      console.log(`🏆 Chargement du classement global (top ${limit})`);
+      Logger.debug(`🏆 Chargement du classement global (top ${limit})`);
       
       const globalRanking = await CloudUserStatsService.getGlobalRanking(limit);
       setRanking(globalRanking);
       
-      console.log(`✅ Classement chargé: ${globalRanking.length} utilisateurs`);
+      Logger.debug(`✅ Classement chargé: ${globalRanking.length} utilisateurs`);
     } catch (err) {
-      console.error('❌ Erreur chargement classement:', err);
+      Logger.error('❌ Erreur chargement classement:', err);
       setError('Erreur lors du chargement du classement');
     } finally {
       setLoading(false);
@@ -200,18 +201,18 @@ export const useRealtimeStats = () => {
     setError(null);
 
     try {
-      console.log(`🧮 Calcul des statistiques en temps réel pour: ${user.id}`);
+      Logger.debug(`Calcul des statistiques en temps réel pour: ${user.id}`);
       
       const realtimeStats = await CloudUserStatsService.calculateUserStats(user.id);
       
       if (realtimeStats) {
         setStats(realtimeStats);
-        console.log('✅ Statistiques en temps réel calculées:', realtimeStats);
+        Logger.debug('Statistiques en temps réel calculées:', realtimeStats);
       } else {
         setError('Impossible de calculer les statistiques');
       }
     } catch (err) {
-      console.error('❌ Erreur calcul statistiques en temps réel:', err);
+      Logger.error('Erreur calcul statistiques en temps réel:', err);
       setError('Erreur lors du calcul des statistiques');
     } finally {
       setLoading(false);

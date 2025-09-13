@@ -1,18 +1,19 @@
-import { useAuth, useUser } from "@clerk/clerk-expo";
+import { useAuth } from "@clerk/clerk-expo";
 import { Ionicons } from '@expo/vector-icons';
-import { Link, Redirect } from "expo-router";
-import React, { useEffect } from "react";
-import { ActivityIndicator, Alert, Image, SafeAreaView, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Link, Redirect, router, useFocusEffect } from "expo-router";
+import { StatusBar } from 'expo-status-bar';
+import React, { useCallback, useRef } from "react";
+import { ActivityIndicator, Alert, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
 import NotificationOverlay from "../../src/components/NotificationOverlay";
 import SyncStatusIndicator from "../../src/components/SyncStatusIndicator";
-import { useUserProfile } from "../../src/hooks/useAppStore";
+import { useProfileFocusSync } from "../../src/hooks/useProfileSync";
 import { useUserStatsWithCache } from "../../src/hooks/useSmartCache";
-import { getSafeAreaStyle } from "../../src/utils/platformUtils";
 
 export default function Profile() {
   const { signOut } = useAuth();
-  const { user: clerkUser, isLoaded, isSignedIn } = useUser();
-  const { user: appUser, actions } = useUserProfile();
+  const { syncOnFocus, forceSyncNow, clerkUser, isLoaded, isSignedIn, appUser } = useProfileFocusSync();
+  const focusCountRef = useRef(0);
   
   // Hook intelligent pour les stats - évite le loading si cache disponible
   const {
@@ -21,40 +22,80 @@ export default function Profile() {
     isStatsValid,
   } = useUserStatsWithCache();
 
-  // Synchroniser l'utilisateur Clerk avec le store
-  useEffect(() => {
-    if (clerkUser && isSignedIn) {
-      actions.setUser({
-        id: clerkUser.id,
-        email: clerkUser.primaryEmailAddress?.emailAddress || '',
-        firstName: clerkUser.firstName || undefined,
-        lastName: clerkUser.lastName || undefined,
-        username: clerkUser.username || undefined,
-        imageUrl: clerkUser.imageUrl || undefined,
-        stats: stats || {
-          totalReports: 0,
-          totalConfirmations: 0,
-          recentReports: 0,
-          rank: 0,
-          level: 1,
-          badges: [],
-        },
-      });
-      // Plus besoin d'appeler fetchStats ici car useUserStatsWithCache s'en charge
-    }
-  }, [clerkUser, isSignedIn, stats]);
+  // Synchroniser lors du focus de la page - avec protection anti-boucle
+  useFocusEffect(
+    useCallback(() => {
+      if (clerkUser && isSignedIn) {
+        focusCountRef.current++;
+        console.log(`🔄 [Profile] Page en focus (${focusCountRef.current}) - synchronisation`);
+        
+        // Toujours synchroniser au premier focus ou quand il n'y a pas d'utilisateur
+        // Pour les focus suivants, forcer la synchronisation pour voir les modifications
+        syncOnFocus();
+      }
+    }, [clerkUser?.id, isSignedIn, syncOnFocus])
+  );
 
-  if (!isLoaded) {
+  // Debug: Log des données de la base de données
+  console.log('🔍 [Profile] Données de la base de données:', {
+    appUser: appUser ? {
+      id: appUser.id,
+      first_name: appUser.first_name,
+      last_name: appUser.last_name,
+      username: appUser.username,
+      email: appUser.email,
+      image_url: appUser.image_url
+    } : null,
+    isLoaded,
+    hasClerkUser: !!clerkUser
+  });
+
+  // Utiliser exclusivement les données de la base de données
+  // Si les données ne sont pas encore chargées, on affiche un état de chargement
+  const displayUser = appUser;
+
+  if (!isLoaded || !appUser) {
     return (
-      <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center">
+      <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center" edges={['bottom', 'left', 'right']}>
         <ActivityIndicator size="large" color="#3B82F6" />
-        <Text className="text-gray-600 mt-4">Chargement du profil...</Text>
+        <Text className="text-gray-600 mt-4">
+          {!isLoaded ? "Chargement du profil..." : "Synchronisation des données..."}
+        </Text>
       </SafeAreaView>
     );
   }
 
   if (!clerkUser) {
     return <Redirect href={"/sign-in"} />;
+  }
+
+  // Si l'utilisateur est connecté mais n'a pas de profil en base, proposer de le créer
+  if (!appUser && isLoaded) {
+    return (
+      <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center px-6" edges={['bottom', 'left', 'right']}>
+        <View className="bg-white rounded-2xl p-8 shadow-lg items-center w-full">
+          <Ionicons name="person-add-outline" size={80} color="#3B82F6" />
+          <Text className="text-gray-800 text-2xl font-bold mb-2 mt-4">
+            Finaliser votre profil
+          </Text>
+          <Text className="text-gray-600 text-center mb-6 leading-6">
+            Complétez votre profil pour profiter pleinement de l'expérience Speero
+          </Text>
+          <TouchableOpacity 
+            onPress={() => router.push('/edit-profile')}
+            className="bg-blue-600 px-8 py-4 rounded-xl shadow-lg w-full"
+          >
+            <Text className="text-white text-lg font-semibold text-center">Créer mon profil</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            onPress={() => forceSyncNow?.()}
+            className="mt-4 px-6 py-3"
+          >
+            <Text className="text-blue-600 text-base font-medium">Actualiser les données</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   const handleSignOut = () => {
@@ -68,18 +109,48 @@ export default function Profile() {
     );
   };
 
+  // Navigation intelligente pour les éléments du menu
+  const handleMenuPress = (item: any) => {
+    switch (item.title) {
+      case "Modifier le profil":
+        router.push('/edit-profile');
+        break;
+      case "Mes signalements":
+        router.push('/(tabs)/reports');
+        break;
+      case "Paramètres":
+        router.push('/(tabs)/settings');
+        break;
+      case "Notifications":
+      case "Historique des points":
+      case "Aide & Support":
+      case "À propos":
+        Alert.alert(
+          "Fonctionnalité à venir",
+          `La section "${item.title}" sera bientôt disponible ! 🚀\n\nNous travaillons activement sur cette fonctionnalité pour vous offrir une expérience encore meilleure.`,
+          [
+            { text: "D'accord", style: "default" }
+          ]
+        );
+        break;
+      default:
+        Alert.alert("Info", `Fonctionnalité "${item.title}" en cours de développement`);
+    }
+  };
+
   const menuItems = [
-    { title: "Modifier le profil", icon: "person-outline", color: "#6B7280" },
-    { title: "Mes signalements", icon: "warning-outline", color: "#6B7280" },
-    { title: "Paramètres", icon: "settings-outline", color: "#6B7280" },
-    { title: "Notifications", icon: "notifications-outline", color: "#6B7280" },
-    { title: "Historique des points", icon: "time-outline", color: "#6B7280" },
-    { title: "Aide & Support", icon: "help-circle-outline", color: "#6B7280" },
-    { title: "À propos", icon: "information-circle-outline", color: "#6B7280" },
+    { title: "Modifier le profil", icon: "person-outline", color: "#6B7280", available: true },
+    { title: "Mes signalements", icon: "warning-outline", color: "#6B7280", available: true },
+    { title: "Paramètres", icon: "settings-outline", color: "#6B7280", available: true },
+    { title: "Notifications", icon: "notifications-outline", color: "#6B7280", available: false },
+    { title: "Historique des points", icon: "time-outline", color: "#6B7280", available: false },
+    { title: "Aide & Support", icon: "help-circle-outline", color: "#6B7280", available: false },
+    { title: "À propos", icon: "information-circle-outline", color: "#6B7280", available: false },
   ];
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50" style={getSafeAreaStyle()}>
+    <SafeAreaView className="flex-1 bg-gray-50" edges={['bottom', 'left', 'right']}>
+      <StatusBar style="auto" />
       <NotificationOverlay />
       <SyncStatusIndicator />
       
@@ -94,7 +165,9 @@ export default function Profile() {
               <View className="relative mb-4">
                 <View className="w-28 h-28 rounded-full bg-white p-1 shadow-xl">
                   <Image
-                    source={{ uri: clerkUser?.imageUrl || 'https://via.placeholder.com/112/CCCCCC/FFFFFF?text=User' }}
+                    source={{ 
+                      uri: appUser?.image_url || 'https://via.placeholder.com/112/3B82F6/FFFFFF?text=' + (appUser?.username?.[0]?.toUpperCase() || 'U')
+                    }}
                     className="w-full h-full rounded-full"
                     style={{ resizeMode: 'cover' }}
                   />
@@ -104,34 +177,38 @@ export default function Profile() {
                 </View>
               </View>
               
-              {/* Informations utilisateur */}
+              {/* Informations utilisateur - Données exclusivement de la base de données */}
               <Text className="text-white text-xl font-bold mb-1">
-                {clerkUser?.firstName && clerkUser?.lastName 
-                  ? `${clerkUser.firstName} ${clerkUser.lastName}` 
-                  : clerkUser?.fullName || "Utilisateur"}
+                {appUser?.first_name || appUser?.last_name 
+                  ? `${appUser.first_name || ''} ${appUser.last_name || ''}`.trim()
+                  : appUser?.username || 'Nom non renseigné'}
               </Text>
               <Text className="text-blue-200 text-base mb-2">
-                {clerkUser?.primaryEmailAddress?.emailAddress}
+                {appUser?.email || "Email non renseigné"}
               </Text>
               <View className="bg-blue-500 px-4 py-2 rounded-full">
-                <Text className="text-white text-sm font-medium">
-                  @{clerkUser?.username || "utilisateur"}
-                </Text>
+                {appUser?.username ? (
+                  <Text className="text-white text-sm font-medium">
+                    @{appUser.username}
+                  </Text>
+                ) : (
+                  <Text className="text-blue-200 italic text-sm">@Non défini</Text>
+                )}
               </View>
               
-              {/* Statistiques utilisateur améliorées avec cache intelligent */}
-              <View className="mt-6 w-full">
-                <View className="flex-row items-center justify-center mb-4">
-                  <Text className="text-white text-xl font-bold text-center">
-                    📊 Mes statistiques
-                  </Text>
-                  {!isStatsValid && !isStatsLoading && (
-                    <View className="ml-2 w-2 h-2 bg-yellow-400 rounded-full animate-pulse" />
-                  )}
-                </View>
-                
-                {/* Carte principale de score */}
-                <View className="bg-gradient-to-r from-purple-500 to-pink-500 rounded-2xl p-6 mb-4 shadow-xl">
+            {/* Statistiques utilisateur améliorées avec cache intelligent */}
+            <View className="mt-6 w-full">
+              <View className="flex-row items-center justify-center mb-4">
+                <Text className="text-white text-xl font-bold text-center">
+                  📊 Mes statistiques
+                </Text>
+                {!isStatsValid && !isStatsLoading && (
+                  <View className="ml-2 w-2 h-2 bg-yellow-400 rounded-full animate-pulse" />
+                )}
+              </View>
+              
+              {/* Carte principale de score */}
+              <View className="bg-gradient-to-r from-purple-500 to-pink-500 rounded-2xl p-6 mb-4 shadow-xl">
                   <View className="flex-row items-center justify-between">
                     <View>
                       <Text className="text-white text-lg font-semibold mb-1">Score Communauté</Text>
@@ -268,14 +345,19 @@ export default function Profile() {
                 <TouchableOpacity
                   key={index}
                   className="flex-row items-center px-6 py-4 border-b border-gray-100 last:border-b-0"
-                  onPress={() => {
-                    Alert.alert("Info", `Fonctionnalité "${item.title}" à venir`);
-                  }}
+                  onPress={() => handleMenuPress(item)}
                 >
                   <View className="w-10 h-10 bg-gray-50 rounded-full items-center justify-center mr-4">
                     <Ionicons name={item.icon as any} size={20} color={item.color} />
                   </View>
-                  <Text className="flex-1 text-gray-800 text-base font-medium">{item.title}</Text>
+                  <View className="flex-1 flex-row items-center">
+                    <Text className="text-gray-800 text-base font-medium">{item.title}</Text>
+                    {!item.available && (
+                      <View className="ml-2 bg-orange-100 px-2 py-1 rounded-full">
+                        <Text className="text-orange-600 text-xs font-medium">Bientôt</Text>
+                      </View>
+                    )}
+                  </View>
                   <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
                 </TouchableOpacity>
               ))}

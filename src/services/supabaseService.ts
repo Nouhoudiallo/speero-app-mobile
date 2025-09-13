@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import Logger from '../utils/logger';
 
 /**
  * Service Supabase simplifié pour l'architecture 100% cloud
@@ -13,7 +14,7 @@ export class SupabaseService {
       const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
       if (!supabaseUrl || !supabaseKey) {
-        console.error('❌ Variables d\'environnement Supabase manquantes');
+        Logger.error('❌ Variables d\'environnement Supabase manquantes');
         throw new Error('Configuration Supabase incomplète');
       }
 
@@ -32,36 +33,36 @@ export class SupabaseService {
         .select('count', { count: 'exact', head: true });
 
       if (error) {
-        console.error('Erreur test Supabase:', error);
+        Logger.error('Erreur test Supabase:', error);
         return false;
       }
 
-      console.log('✅ Connexion Supabase OK');
+      Logger.debug('✅ Connexion Supabase OK');
       return true;
     } catch (error) {
-      console.error('Erreur test Supabase:', error);
+      Logger.error('Erreur test Supabase:', error);
       return false;
     }
   }
 
   // Fonctions de synchronisation désactivées pour l'architecture cloud
   static async syncReportsToCloud(userId: string): Promise<boolean> {
-    console.log('⚠️ Reports sync disabled - Cloud-native architecture');
+    Logger.warn('⚠️ Reports sync disabled - Cloud-native architecture');
     return true;
   }
 
   static async getReportsFromCloud(userId?: string): Promise<any[]> {
-    console.log('⚠️ Use CloudReportService.getReports() instead');
+    Logger.warn('⚠️ Use CloudReportService.getReports() instead');
     return [];
   }
 
   static async syncUsersToCloud(): Promise<boolean> {
-    console.log('⚠️ Users sync disabled - Use CloudUserService instead');
+    Logger.warn('⚠️ Users sync disabled - Use CloudUserService instead');
     return true;
   }
 
   static async syncReportConfirmations(userId: string): Promise<boolean> {
-    console.log('🔄 Report confirmations sync - Cloud-native, no sync needed');
+    Logger.sync('🔄 Report confirmations sync - Cloud-native, no sync needed');
     return true;
   }
 }

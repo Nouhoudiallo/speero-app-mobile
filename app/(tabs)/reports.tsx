@@ -1,14 +1,15 @@
 import { useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
-import { Alert, SafeAreaView, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import CloudCreateReportForm from '../../src/components/CloudCreateReportForm';
 import Card from '../../src/components/UI/Card';
 import { useCloudReports } from '../../src/hooks/useCloudReports';
 import { getCategoryDisplayName } from '../../src/utils/categoryUtils';
 import { formatDate } from '../../src/utils/dateUtils';
-import { getSafeAreaStyle } from '../../src/utils/platformUtils';
 
 export default function Reports() {
   const { user } = useUser();
@@ -70,7 +71,7 @@ export default function Reports() {
 
   if (showCreateForm) {
     return (
-      <SafeAreaView className="flex-1 bg-gray-50" style={getSafeAreaStyle()}>
+      <SafeAreaView className="flex-1 bg-gray-50" edges={['bottom', 'left', 'right']}>
         <View className="bg-blue-600 px-6 pt-8 pb-6">
           <View className="flex-row items-center mb-4">
             <TouchableOpacity
@@ -96,7 +97,7 @@ export default function Reports() {
 
   if (!user) {
     return (
-      <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center px-6" style={getSafeAreaStyle()}>
+      <SafeAreaView className="flex-1 bg-gray-50 items-center justify-center px-6" edges={['bottom', 'left', 'right']}>
         <View className="bg-white rounded-2xl p-8 shadow-lg items-center w-full">
           <Ionicons name="warning-outline" size={80} color="#9CA3AF" />
           <Text className="text-gray-800 text-2xl font-bold mb-2 mt-4">
@@ -111,7 +112,8 @@ export default function Reports() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50" style={getSafeAreaStyle()}>
+    <SafeAreaView className="flex-1 bg-gray-50" edges={['bottom', 'left', 'right']}>
+      <StatusBar style="light" />
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Header avec indicateur de sync */}
         <View className="bg-blue-600 px-6 pt-8 pb-6">

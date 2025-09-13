@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useAppStore } from '../store/appStore';
+import Logger from '../utils/logger';
 
 export interface ConfirmationState {
   isConfirming: boolean;
@@ -32,7 +33,7 @@ export const useReportConfirmation = (reportId: string) => {
     }
 
     if (isConfirming) {
-      console.log('⚠️ Confirmation déjà en cours');
+      Logger.warn('⚠️ Confirmation déjà en cours');
       return false;
     }
 
@@ -40,17 +41,17 @@ export const useReportConfirmation = (reportId: string) => {
     setError(null);
 
     try {
-      console.log('🎯 Hook: Démarrage processus de confirmation');
+      Logger.debug('🎯 Hook: Démarrage processus de confirmation');
       
       // Utiliser la méthode du store qui implémente le processus complet
       await store.confirmReport(reportId);
       
-      console.log('✅ Hook: Processus de confirmation terminé avec succès');
+      Logger.debug('✅ Hook: Processus de confirmation terminé avec succès');
       return true;
       
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Erreur inconnue';
-      console.error('❌ Hook: Erreur lors de la confirmation:', errorMessage);
+      Logger.error('❌ Hook: Erreur lors de la confirmation:', errorMessage);
       setError(errorMessage);
       return false;
     } finally {
@@ -106,7 +107,7 @@ export const useQuickConfirmation = () => {
       await store.confirmReport(reportId);
       return true;
     } catch (error) {
-      console.error('Erreur confirmation rapide:', error);
+      Logger.error('Erreur confirmation rapide:', error);
       return false;
     }
   }, [store]);

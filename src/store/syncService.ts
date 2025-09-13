@@ -1,3 +1,4 @@
+import Logger from '../utils/logger';
 import { CloudReport, CloudReportService } from '../services/cloudReportService';
 import { CloudUserService, UserStats as CloudUserStats } from '../services/cloudUserService';
 import { getCategoryNumericId } from '../utils/categoryUtils';
@@ -80,7 +81,7 @@ class SyncService {
       }
       return this.convertCloudReportToReport(result);
     } catch (error) {
-      console.error('Error creating report:', error);
+      Logger.error('Error creating report:', error);
       throw error;
     }
   }
@@ -91,7 +92,7 @@ class SyncService {
       // On va simuler avec les données existantes
       throw new Error('Update report not implemented in CloudReportService');
     } catch (error) {
-      console.error('Error updating report:', error);
+      Logger.error('Error updating report:', error);
       throw error;
     }
   }
@@ -103,20 +104,20 @@ class SyncService {
         throw new Error('Failed to delete report');
       }
     } catch (error) {
-      console.error('Error deleting report:', error);
+      Logger.error('Error deleting report:', error);
       throw error;
     }
   }
 
   private async confirmReport(reportId: string, userId: string): Promise<void> {
     try {
-      console.log('☁️ Synchronisation confirmation vers le cloud...');
+      Logger.debug('☁️ Synchronisation confirmation vers le cloud...');
       
       const result = await CloudReportService.confirmReport(reportId, userId);
       
       if (!result.success) {
         if (result.alreadyConfirmed) {
-          console.log('ℹ️ L\'utilisateur avait déjà confirmé ce signalement');
+          Logger.debug('ℹ️ L\'utilisateur avait déjà confirmé ce signalement');
           // Pas d'erreur - c'est un état valide
           return;
         } else {
@@ -124,36 +125,36 @@ class SyncService {
         }
       }
       
-      console.log('✅ Confirmation synchronisée avec succès vers le cloud');
+      Logger.debug('✅ Confirmation synchronisée avec succès vers le cloud');
       
     } catch (error) {
-      console.error('❌ Erreur synchronisation confirmation:', error);
+      Logger.error('❌ Erreur synchronisation confirmation:', error);
       throw error;
     }
   }
 
   async fetchReports(userId?: string): Promise<Report[]> {
     try {
-      console.log(`🔄 Récupération des signalements pour l'utilisateur: ${userId}`);
+      Logger.debug(`🔄 Récupération des signalements pour l'utilisateur: ${userId}`);
       const cloudReports = await CloudReportService.getReports(undefined, userId);
       const reports = cloudReports.map(report => this.convertCloudReportToReport(report));
-      console.log(`✅ ${reports.length} signalements récupérés pour l'utilisateur`);
+      Logger.debug(`✅ ${reports.length} signalements récupérés pour l'utilisateur`);
       return reports;
     } catch (error) {
-      console.error('Error fetching reports:', error);
+      Logger.error('Error fetching reports:', error);
       throw error;
     }
   }
 
   async fetchAllReports(userId?: string): Promise<Report[]> {
     try {
-      console.log('🔄 Récupération de TOUS les signalements...');
+      Logger.sync('🔄 Récupération de TOUS les signalements...');
       const cloudReports = await CloudReportService.getAllReports(undefined, userId);
       const reports = cloudReports.map(report => this.convertCloudReportToReport(report));
-      console.log(`✅ ${reports.length} signalements globaux récupérés`);
+      Logger.debug(`✅ ${reports.length} signalements globaux récupérés`);
       return reports;
     } catch (error) {
-      console.error('Error fetching all reports:', error);
+      Logger.error('Error fetching all reports:', error);
       throw error;
     }
   }
@@ -161,7 +162,7 @@ class SyncService {
   async fetchUserStats(userId?: string): Promise<UserStats | null> {
     try {
       if (!userId) {
-        console.warn('No userId provided for getUserStats');
+        Logger.warn('No userId provided for getUserStats');
         return null;
       }
       const cloudStats = await CloudUserService.getUserStats(userId);
@@ -170,7 +171,7 @@ class SyncService {
       }
       return this.convertCloudUserStatsToUserStats(cloudStats);
     } catch (error) {
-      console.error('Error fetching user stats:', error);
+      Logger.error('Error fetching user stats:', error);
       throw error;
     }
   }

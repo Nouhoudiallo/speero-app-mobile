@@ -3,6 +3,7 @@ import { tokenCache } from "@clerk/clerk-expo/token-cache";
 import * as Linking from 'expo-linking';
 import { Stack } from "expo-router";
 import { useEffect } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import "../global.css";
 import "../src/config/reanimated";
 import { useUserSync } from "../src/hooks/useUserSync";
@@ -55,12 +56,14 @@ export default function RootLayout() {
   }
 
   return (
-    <ClerkProvider 
-      tokenCache={tokenCache} 
-      publishableKey={publishableKey}
-      telemetry={false}
-    >
-      <AppContent />
-    </ClerkProvider>
+    <SafeAreaProvider>
+      <ClerkProvider 
+        tokenCache={tokenCache} 
+        publishableKey={publishableKey}
+        telemetry={false}
+      >
+        <AppContent />
+      </ClerkProvider>
+    </SafeAreaProvider>
   );
 }

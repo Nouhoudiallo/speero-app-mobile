@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Logger from '../utils/logger';
 
 interface NotificationPanelProps {
   className?: string;
@@ -22,7 +23,7 @@ export const NotificationTestPanel: React.FC<NotificationPanelProps> = ({
 
     // Écouter les notifications reçues
     const subscription = Notifications.addNotificationReceivedListener(notification => {
-      console.log('Notification reçue:', notification);
+      Logger.debug('Notification reçue:', notification);
       updateScheduledCount();
     });
 
@@ -35,7 +36,7 @@ export const NotificationTestPanel: React.FC<NotificationPanelProps> = ({
       const result = await NotificationService.checkNotificationSupport();
       setTestResult(result);
     } catch (error) {
-      console.error('Erreur lors de la vérification:', error);
+      Logger.error('Erreur lors de la vérification:', error);
     } finally {
       setIsLoading(false);
     }
@@ -46,7 +47,7 @@ export const NotificationTestPanel: React.FC<NotificationPanelProps> = ({
       const scheduled = await NotificationService.getScheduledNotifications();
       setScheduledCount(scheduled.length);
     } catch (error) {
-      console.error('Erreur lors du comptage:', error);
+      Logger.error('Erreur lors du comptage:', error);
     }
   };
 
@@ -60,7 +61,7 @@ export const NotificationTestPanel: React.FC<NotificationPanelProps> = ({
         await updateScheduledCount();
       }
     } catch (error) {
-      console.error('Erreur lors du test:', error);
+      Logger.error('Erreur lors du test:', error);
       Alert.alert('Erreur', 'Impossible d\'effectuer le test de notification.');
     } finally {
       setIsLoading(false);
@@ -76,7 +77,7 @@ export const NotificationTestPanel: React.FC<NotificationPanelProps> = ({
         await checkNotificationStatus();
       }
     } catch (error) {
-      console.error('Erreur lors de la demande:', error);
+      Logger.error('Erreur lors de la demande:', error);
     } finally {
       setIsLoading(false);
     }
@@ -88,7 +89,7 @@ export const NotificationTestPanel: React.FC<NotificationPanelProps> = ({
       await NotificationService.cancelAllNotifications();
       await updateScheduledCount();
     } catch (error) {
-      console.error('Erreur lors de l\'annulation:', error);
+      Logger.error('Erreur lors de l\'annulation:', error);
     } finally {
       setIsLoading(false);
     }

@@ -3,6 +3,7 @@
  * Synchronise avec Supabase pour assurer la persistance entre appareils
  */
 import { SupabaseService } from './supabaseService';
+import Logger from '../utils/logger';
 
 export interface UserStats {
   id?: string;
@@ -39,10 +40,10 @@ export class CloudUserStatsService {
    */
   static async getUserStats(userId: string): Promise<UserStatsDisplay | null> {
     try {
-      console.log(`☁️ Récupération des statistiques pour l'utilisateur: ${userId}`);
+      Logger.debug(`☁️ Récupération des statistiques pour l'utilisateur: ${userId}`);
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return null;
       }
 
@@ -54,7 +55,7 @@ export class CloudUserStatsService {
         .single();
 
       if (userCheckError || !userExists) {
-        console.warn(`⚠️ Utilisateur ${userId} n'existe pas encore en base. Retour des stats par défaut.`);
+        Logger.warn(`⚠️ Utilisateur ${userId} n'existe pas encore en base. Retour des stats par défaut.`);
         return {
           totalReports: 0,
           totalConfirmations: 0,
@@ -80,10 +81,10 @@ export class CloudUserStatsService {
       if (error) {
         if (error.code === 'PGRST116') {
           // Aucune statistique trouvée, créer des statistiques par défaut
-          console.log(`📊 Aucune statistique trouvée pour ${userId}, création...`);
+          Logger.debug(`📊 Aucune statistique trouvée pour ${userId}, création...`);
           return await this.createDefaultStats(userId);
         }
-        console.error('❌ Erreur récupération statistiques:', error);
+        Logger.error('❌ Erreur récupération statistiques:', error);
         return null;
       }
 
@@ -99,10 +100,10 @@ export class CloudUserStatsService {
         streakDays: data.streak_days || 0
       };
 
-      console.log(`✅ Statistiques récupérées pour ${userId}:`, displayStats);
+      Logger.debug(`✅ Statistiques récupérées pour ${userId}:`, displayStats);
       return displayStats;
     } catch (error) {
-      console.error('❌ Erreur service statistiques:', error);
+      Logger.error('❌ Erreur service statistiques:', error);
       return null;
     }
   }
@@ -112,10 +113,10 @@ export class CloudUserStatsService {
    */
   static async updateUserStats(userId: string): Promise<boolean> {
     try {
-      console.log(`🔄 Mise à jour des statistiques pour: ${userId}`);
+      Logger.debug(`🔄 Mise à jour des statistiques pour: ${userId}`);
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return false;
       }
 
@@ -127,7 +128,7 @@ export class CloudUserStatsService {
         .single();
 
       if (userCheckError || !userExists) {
-        console.warn(`⚠️ Utilisateur ${userId} n'existe pas encore en base. Mise à jour ignorée.`);
+        Logger.warn(`⚠️ Utilisateur ${userId} n'existe pas encore en base. Mise à jour ignorée.`);
         return false;
       }
 
@@ -136,14 +137,14 @@ export class CloudUserStatsService {
         .rpc('update_user_stats', { target_user_id: userId });
 
       if (error) {
-        console.error('❌ Erreur mise à jour statistiques:', error);
+        Logger.error('❌ Erreur mise à jour statistiques:', error);
         return false;
       }
 
-      console.log(`✅ Statistiques mises à jour pour ${userId}`);
+      Logger.debug(`✅ Statistiques mises à jour pour ${userId}`);
       return true;
     } catch (error) {
-      console.error('❌ Erreur service mise à jour statistiques:', error);
+      Logger.error('❌ Erreur service mise à jour statistiques:', error);
       return false;
     }
   }
@@ -153,7 +154,7 @@ export class CloudUserStatsService {
    */
   static async createDefaultStats(userId: string): Promise<UserStatsDisplay | null> {
     try {
-      console.log(`➕ Création des statistiques par défaut pour: ${userId}`);
+      Logger.debug(`➕ Création des statistiques par défaut pour: ${userId}`);
 
       // Vérifier d'abord que l'utilisateur existe dans la table users
       const { data: userExists, error: userCheckError } = await this.supabase
@@ -163,7 +164,7 @@ export class CloudUserStatsService {
         .single();
 
       if (userCheckError || !userExists) {
-        console.warn(`⚠️ Utilisateur ${userId} n'existe pas encore en base. Retour des stats par défaut temporaires.`);
+        Logger.warn(`⚠️ Utilisateur ${userId} n'existe pas encore en base. Retour des stats par défaut temporaires.`);
         
         // Retourner des statistiques par défaut sans les persister
         const displayStats: UserStatsDisplay = {
@@ -177,7 +178,7 @@ export class CloudUserStatsService {
           streakDays: 0
         };
 
-        console.log(`✅ Statistiques par défaut temporaires créées pour ${userId}`);
+        Logger.debug(`✅ Statistiques par défaut temporaires créées pour ${userId}`);
         return displayStats;
       }
 
@@ -201,17 +202,17 @@ export class CloudUserStatsService {
         .single();
 
       if (error) {
-        console.error('❌ Erreur création statistiques par défaut:', error);
+        Logger.error('❌ Erreur création statistiques par défaut:', error);
         
         // Gestion spécifique des erreurs
         if (error.code === '42501') {
-          console.error('🚨 ERREUR RLS (Row Level Security) - Politiques de sécurité incompatibles avec Clerk');
+          Logger.error('🚨 ERREUR RLS (Row Level Security) - Politiques de sécurité incompatibles avec Clerk');
           throw new Error('Erreur RLS: Les politiques de sécurité de la base de données empêchent la création des statistiques. Veuillez exécuter le script de correction RLS.');
         } else if (error.code === '23503') {
-          console.warn(`⚠️ Contrainte de clé étrangère violée pour ${userId}. L'utilisateur n'existe peut-être pas encore.`);
+          Logger.warn(`⚠️ Contrainte de clé étrangère violée pour ${userId}. L'utilisateur n'existe peut-être pas encore.`);
           throw new Error('Contrainte FK: L\'utilisateur doit être créé avant ses statistiques');
         } else {
-          console.error('❌ Erreur inattendue lors de la création des statistiques:', error);
+          Logger.error('❌ Erreur inattendue lors de la création des statistiques:', error);
           throw new Error(`Erreur création statistiques: ${error.message || error.code || 'Erreur inconnue'}`);
         }
       }
@@ -228,10 +229,10 @@ export class CloudUserStatsService {
         streakDays: 0
       };
 
-      console.log(`✅ Statistiques par défaut créées pour ${userId}`);
+      Logger.debug(`✅ Statistiques par défaut créées pour ${userId}`);
       return displayStats;
     } catch (error) {
-      console.error('❌ Erreur création statistiques par défaut:', error);
+      Logger.error('❌ Erreur création statistiques par défaut:', error);
       return null;
     }
   }
@@ -241,10 +242,10 @@ export class CloudUserStatsService {
    */
   static async calculateUserStats(userId: string): Promise<UserStatsDisplay | null> {
     try {
-      console.log(`🧮 Calcul des statistiques en temps réel pour: ${userId}`);
+      Logger.debug(`🧮 Calcul des statistiques en temps réel pour: ${userId}`);
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return null;
       }
 
@@ -253,7 +254,7 @@ export class CloudUserStatsService {
         .rpc('calculate_user_stats', { target_user_id: userId });
 
       if (error) {
-        console.error('❌ Erreur calcul statistiques:', error);
+        Logger.error('❌ Erreur calcul statistiques:', error);
         return null;
       }
 
@@ -269,10 +270,10 @@ export class CloudUserStatsService {
         streakDays: 0
       };
 
-      console.log(`✅ Statistiques calculées pour ${userId}:`, displayStats);
+      Logger.debug(`✅ Statistiques calculées pour ${userId}:`, displayStats);
       return displayStats;
     } catch (error) {
-      console.error('❌ Erreur calcul statistiques:', error);
+      Logger.error('❌ Erreur calcul statistiques:', error);
       return null;
     }
   }
@@ -282,10 +283,10 @@ export class CloudUserStatsService {
    */
   static async updateUserActivity(userId: string): Promise<boolean> {
     try {
-      console.log(`📅 Mise à jour de l'activité pour: ${userId}`);
+      Logger.debug(`📅 Mise à jour de l'activité pour: ${userId}`);
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return false;
       }
 
@@ -328,14 +329,14 @@ export class CloudUserStatsService {
         .eq('user_id', userId);
 
       if (error) {
-        console.error('❌ Erreur mise à jour activité:', error);
+        Logger.error('❌ Erreur mise à jour activité:', error);
         return false;
       }
 
-      console.log(`✅ Activité mise à jour pour ${userId} - Streak: ${newStreakDays} jours`);
+      Logger.debug(`✅ Activité mise à jour pour ${userId} - Streak: ${newStreakDays} jours`);
       return true;
     } catch (error) {
-      console.error('❌ Erreur service mise à jour activité:', error);
+      Logger.error('❌ Erreur service mise à jour activité:', error);
       return false;
     }
   }
@@ -345,10 +346,10 @@ export class CloudUserStatsService {
    */
   static async addBadge(userId: string, badgeName: string): Promise<boolean> {
     try {
-      console.log(`🏆 Ajout du badge "${badgeName}" pour: ${userId}`);
+      Logger.debug(`🏆 Ajout du badge "${badgeName}" pour: ${userId}`);
 
       if (!userId || !badgeName) {
-        console.error('❌ ID utilisateur et nom du badge requis');
+        Logger.error('❌ ID utilisateur et nom du badge requis');
         return false;
       }
 
@@ -363,7 +364,7 @@ export class CloudUserStatsService {
       
       // Vérifier si le badge n'existe pas déjà
       if (currentBadges.includes(badgeName)) {
-        console.log(`⚠️ Badge "${badgeName}" déjà possédé par ${userId}`);
+        Logger.debug(`⚠️ Badge "${badgeName}" déjà possédé par ${userId}`);
         return true;
       }
 
@@ -376,14 +377,14 @@ export class CloudUserStatsService {
         .eq('user_id', userId);
 
       if (error) {
-        console.error('❌ Erreur ajout badge:', error);
+        Logger.error('❌ Erreur ajout badge:', error);
         return false;
       }
 
-      console.log(`✅ Badge "${badgeName}" ajouté pour ${userId}`);
+      Logger.debug(`✅ Badge "${badgeName}" ajouté pour ${userId}`);
       return true;
     } catch (error) {
-      console.error('❌ Erreur service ajout badge:', error);
+      Logger.error('❌ Erreur service ajout badge:', error);
       return false;
     }
   }
@@ -393,7 +394,7 @@ export class CloudUserStatsService {
    */
   static async getGlobalRanking(limit: number = 10): Promise<UserStatsDisplay[]> {
     try {
-      console.log(`🏆 Récupération du classement global (top ${limit})`);
+      Logger.debug(`🏆 Récupération du classement global (top ${limit})`);
 
       const { data, error } = await this.supabase
         .from('user_stats')
@@ -409,7 +410,7 @@ export class CloudUserStatsService {
         .limit(limit);
 
       if (error) {
-        console.error('❌ Erreur récupération classement:', error);
+        Logger.error('❌ Erreur récupération classement:', error);
         return [];
       }
 
@@ -427,10 +428,10 @@ export class CloudUserStatsService {
         userImage: stats.users.image_url
       }));
 
-      console.log(`✅ Classement récupéré: ${ranking.length} utilisateurs`);
+      Logger.debug(`✅ Classement récupéré: ${ranking.length} utilisateurs`);
       return ranking;
     } catch (error) {
-      console.error('❌ Erreur service classement:', error);
+      Logger.error('❌ Erreur service classement:', error);
       return [];
     }
   }

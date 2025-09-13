@@ -1,15 +1,17 @@
-import { SignedIn, SignedOut, useUser } from '@clerk/clerk-expo'
+import { SignedIn, SignedOut } from '@clerk/clerk-expo'
 import { Ionicons } from '@expo/vector-icons'
 import { Link, useRouter } from 'expo-router'
 import { Activity, AlertTriangle, CheckCircle, Clock, MapPin, TrendingUp, Users } from 'lucide-react-native'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Alert, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { useAllCloudReports } from '../../src/hooks/useCloudReports'
 import { useReportsWithCache, useUserStatsWithCache } from '../../src/hooks/useSmartCache'
 import { formatRelativeTime } from '../../src/utils/dateUtils'
 
+
+
 export default function Page() {
-  const { user } = useUser()
+
   const router = useRouter()
 
   // Utiliser le store centralisé avec cache intelligent - SIGNALEMENTS DE L'UTILISATEUR
@@ -144,13 +146,13 @@ export default function Page() {
     ];
   }, [userGlobalStats, isUserReportsLoading, hasUserData, userStats]);
 
-  // Fonction de refresh combinée
-  const handleRefresh = async () => {
+  // Fonction de refresh combinée memoizée
+  const handleRefresh = useCallback(async () => {
     await Promise.all([
       refreshUserReports(),
       refreshAllReports()
     ]);
-  };
+  }, [refreshUserReports, refreshAllReports]);
 
   const isRefreshing = isUserReportsRefreshing || isAllReportsRefreshing;
 
@@ -172,7 +174,7 @@ export default function Page() {
     }
   }
 
-  const handleQuickReport = () => {
+  const handleQuickReport = useCallback(() => {
     Alert.alert(
       "Signaler un problème de circulation",
       "Souhaitez-vous signaler un problème de circulation ?",
@@ -184,7 +186,7 @@ export default function Page() {
         }
       ]
     )
-  }
+  }, [router])
 
   return (
     <ScrollView 
@@ -202,27 +204,6 @@ export default function Page() {
             <Text className="text-blue-200 text-base">Traffic en temps réel • Conakry</Text>
           </View>
           <SignedIn>
-            <View className="items-end bg-blue-500 rounded-2xl p-3">
-              <View className="flex-row items-center mb-1">
-                <Ionicons name="person-circle" size={20} color="#BFDBFE" />
-                <Text className="text-blue-200 text-sm ml-2">Connecté</Text>
-              </View>
-              <Text className="text-white text-base font-semibold mb-2">
-                {user?.firstName || 'Chauffeur'}
-              </Text>
-              {!isStatsLoading && userStats && (
-                <View className="flex-row gap-2">
-                  <View className="items-center">
-                    <Text className="text-white text-lg font-bold">{userStats.totalReports || 0}</Text>
-                    <Text className="text-blue-200 text-xs">Signalés</Text>
-                  </View>
-                  <View className="items-center">
-                    <Text className="text-white text-lg font-bold">{userStats.totalConfirmations || 0}</Text>
-                    <Text className="text-blue-200 text-xs">Confirmés</Text>
-                  </View>
-                </View>
-              )}
-            </View>
           </SignedIn>
         </View>
 

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useAuth, useUser } from '@clerk/clerk-expo';
+import React, { useEffect, useState } from 'react';
+import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useAppStore } from '../store/appStore';
+import Logger from '../utils/logger';
 
 interface DebugLog {
   timestamp: string;
@@ -29,7 +30,7 @@ export const AuthDebugConsole: React.FC<{ visible?: boolean }> = ({ visible = fa
       details
     };
     setLogs(prev => [...prev.slice(-19), newLog]); // Garde seulement les 20 derniers logs
-    console.log(`[AuthDebug] ${type.toUpperCase()}: ${message}`, details || '');
+    Logger.debug(`[AuthDebug] ${type.toUpperCase()}: ${message}`, details || '');
   };
 
   // Surveiller les changements d'état d'authentification

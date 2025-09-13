@@ -3,6 +3,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { CloudUserService, type CloudUser, type UserStats } from '../services/cloudUserService';
+import Logger from '../utils/logger';
 
 export const useCloudUser = (userId?: string) => {
   const [user, setUser] = useState<CloudUser | null>(null);
@@ -32,7 +33,7 @@ export const useCloudUser = (userId?: string) => {
         setError('Utilisateur non trouvé');
       }
     } catch (err) {
-      console.error('Erreur chargement utilisateur:', err);
+      Logger.error('Erreur chargement utilisateur:', err);
       setError('Impossible de charger le profil utilisateur');
     } finally {
       setLoading(false);
@@ -58,7 +59,7 @@ export const useCloudUser = (userId?: string) => {
         return false;
       }
     } catch (err) {
-      console.error('Erreur mise à jour utilisateur:', err);
+      Logger.error('Erreur mise à jour utilisateur:', err);
       setError('Erreur lors de la mise à jour');
       return false;
     }
@@ -87,7 +88,7 @@ export const useCloudUser = (userId?: string) => {
         return null;
       }
     } catch (err) {
-      console.error('Erreur création utilisateur:', err);
+      Logger.error('Erreur création utilisateur:', err);
       setError('Erreur lors de la création');
       return null;
     }
@@ -102,7 +103,7 @@ export const useCloudUser = (userId?: string) => {
     try {
       await CloudUserService.recordUserActivity(userId, activityType);
     } catch (err) {
-      console.error('Erreur enregistrement activité:', err);
+      Logger.error('Erreur enregistrement activité:', err);
     }
   }, [userId]);
 
@@ -148,7 +149,7 @@ export const useCurrentUser = () => {
       const userData = await CloudUserService.getCurrentUser();
       setUser(userData);
     } catch (err) {
-      console.error('Erreur chargement utilisateur actuel:', err);
+      Logger.error('Erreur chargement utilisateur actuel:', err);
       setError('Impossible de charger l\'utilisateur actuel');
     } finally {
       setLoading(false);
@@ -170,7 +171,7 @@ export const useCurrentUser = () => {
         return false;
       }
     } catch (err) {
-      console.error('Erreur mise à jour utilisateur actuel:', err);
+      Logger.error('Erreur mise à jour utilisateur actuel:', err);
       setError('Erreur lors de la mise à jour');
       return false;
     }
@@ -206,7 +207,7 @@ export const useActiveUsers = (limit: number = 20) => {
       const activeUsers = await CloudUserService.getActiveUsers(limit);
       setUsers(activeUsers);
     } catch (err) {
-      console.error('Erreur chargement utilisateurs actifs:', err);
+      Logger.error('Erreur chargement utilisateurs actifs:', err);
       setError('Impossible de charger les utilisateurs actifs');
     } finally {
       setLoading(false);

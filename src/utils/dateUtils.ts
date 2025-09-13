@@ -1,3 +1,4 @@
+import Logger from './logger';
 /**
  * Utilitaires pour la gestion et le formatage des dates
  */
@@ -13,7 +14,7 @@ export const formatRelativeTime = (dateString: string): string => {
   
   // Vérifier si la date est valide
   if (isNaN(date.getTime())) {
-    console.warn('Invalid date string:', dateString);
+    Logger.warn('Invalid date string:', dateString);
     return 'Temps inconnu';
   }
 
@@ -53,7 +54,7 @@ export const formatDate = (dateString: string, format: 'short' | 'long' | 'datet
   const date = new Date(dateString);
   
   if (isNaN(date.getTime())) {
-    console.warn('Invalid date string:', dateString);
+    Logger.warn('Invalid date string:', dateString);
     return 'Date inconnue';
   }
 

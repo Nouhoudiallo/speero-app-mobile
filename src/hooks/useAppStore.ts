@@ -1,5 +1,6 @@
 import { useAppStore } from '../store/appStore';
-import { useAppInitialization, useNetworkSync } from './useNetworkSync';
+import { useAppInitialization } from './useAppInitialization';
+import { useNetworkSync } from './useNetworkSync';
 import { useSmartDataLoading, useUserStatsWithCache } from './useSmartCache';
 
 export const useReports = () => {

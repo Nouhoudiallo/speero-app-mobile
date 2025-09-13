@@ -2,6 +2,7 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { FontAwesome } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import PermissionManager from '../../src/utils/permissionManager';
 
 interface Settings {
@@ -186,22 +188,24 @@ export default function Settings() {
 
   if (loading) {
     return (
-      <View className="flex-1 bg-gray-50 justify-center items-center">
+      <SafeAreaView className="flex-1 bg-gray-50 justify-center items-center" edges={['bottom', 'left', 'right']}>
         <ActivityIndicator size="large" color="#3B82F6" />
         <Text className="text-gray-600 mt-4">Chargement des paramètres...</Text>
-      </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <ScrollView className="flex-1 bg-gray-50">
-      {/* Header */}
-      <View className="bg-white pt-12 pb-6 px-4 border-b border-gray-200">
-        <Text className="text-2xl font-bold text-gray-900 mb-2">Paramètres</Text>
-        <Text className="text-gray-600">
-          Personnalisez votre expérience d'utilisation
-        </Text>
-      </View>
+    <SafeAreaView className="flex-1 bg-gray-50" edges={['bottom', 'left', 'right']}>
+      <StatusBar style="auto" />
+      <ScrollView>
+        {/* Header */}
+        <View className="bg-white pt-12 pb-6 px-4 border-b border-gray-200">
+          <Text className="text-2xl font-bold text-gray-900 mb-2">Paramètres</Text>
+          <Text className="text-gray-600">
+            Personnalisez votre expérience d'utilisation
+          </Text>
+        </View>
 
       {/* Profil utilisateur */}
       {user && (
@@ -429,6 +433,7 @@ export default function Settings() {
 
       {/* Espace en bas pour la navigation */}
       <View className="h-20" />
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

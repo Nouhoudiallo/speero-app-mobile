@@ -4,13 +4,15 @@
  * directement depuis l'application
  */
 
+import Logger from '../utils/logger';
+
 export class UserCreationDiagnostic {
   
   /**
    * Exécuter un diagnostic complet du système d'ajout d'utilisateurs
    */
   static async runCompleteDiagnostic(): Promise<DiagnosticResult> {
-    console.log('🔍 Début du diagnostic système d\'ajout d\'utilisateurs...');
+    Logger.debug('🔍 Début du diagnostic système d\'ajout d\'utilisateurs...');
     
     const results: DiagnosticResult = {
       timestamp: new Date().toISOString(),
@@ -59,11 +61,11 @@ export class UserCreationDiagnostic {
         results.recommendations.push('Vérifier la configuration Clerk et les imports');
       }
 
-      console.log('✅ Diagnostic terminé:', results);
+      Logger.debug('✅ Diagnostic terminé:', results);
       return results;
 
     } catch (error) {
-      console.error('❌ Erreur lors du diagnostic:', error);
+      Logger.error('Erreur lors du diagnostic:', error);
       results.issues.push(`Erreur diagnostic: ${error}`);
       return results;
     }
@@ -83,7 +85,7 @@ export class UserCreationDiagnostic {
 
       return !error;
     } catch (error) {
-      console.error('❌ Test connexion Supabase:', error);
+      Logger.error('❌ Test connexion Supabase:', error);
       return false;
     }
   }
@@ -103,7 +105,7 @@ export class UserCreationDiagnostic {
 
       return !error;
     } catch (error) {
-      console.error('❌ Test accès table users:', error);
+      Logger.error('❌ Test accès table users:', error);
       return false;
     }
   }
@@ -123,7 +125,7 @@ export class UserCreationDiagnostic {
 
       return !error;
     } catch (error) {
-      console.error('❌ Test accès table user_stats:', error);
+      Logger.error('❌ Test accès table user_stats:', error);
       return false;
     }
   }
@@ -163,7 +165,7 @@ export class UserCreationDiagnostic {
         return 'unknown';
       }
     } catch (error) {
-      console.error('❌ Test RLS status:', error);
+      Logger.error('❌ Test RLS status:', error);
       return 'unknown';
     }
   }
@@ -176,7 +178,7 @@ export class UserCreationDiagnostic {
       const { useAuth } = await import('@clerk/clerk-expo');
       return typeof useAuth === 'function';
     } catch (error) {
-      console.error('❌ Test intégration Clerk:', error);
+      Logger.error('❌ Test intégration Clerk:', error);
       return false;
     }
   }

@@ -31,13 +31,13 @@ export interface UserStats {
 export interface User {
   id: string;
   email: string;
-  firstName?: string;
-  lastName?: string;
+  first_name?: string;  // Correspond à Supabase
+  last_name?: string;   // Correspond à Supabase
   username?: string;
-  imageUrl?: string;
+  image_url?: string;   // Correspond à Supabase
   phone?: string;
-  createdAt?: string;
-  lastLogin?: string;
+  created_at?: string;  // Correspond à Supabase
+  last_login?: string;  // Correspond à Supabase
   stats: UserStats;
 }
 

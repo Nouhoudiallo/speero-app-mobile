@@ -3,6 +3,7 @@
  * Plus de stockage local - tout passe par Supabase directement
  */
 import { getCategoryNumericId, getCategoryStringId } from '../utils/categoryUtils';
+import Logger from '../utils/logger';
 import { SupabaseService } from './supabaseService';
 
 export interface CloudReport {
@@ -45,10 +46,10 @@ export class CloudReportService {
     severity: 'low' | 'medium' | 'high' | 'critical';
   }, userId: string): Promise<CloudReport | null> {
     try {
-      console.log('☁️ Création signalement cloud...');
+      Logger.debug('☁️ Création signalement cloud...');
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return null;
       }
 
@@ -68,14 +69,14 @@ export class CloudReportService {
         .single();
 
       if (error) {
-        console.error('❌ Erreur création signalement:', error);
+        Logger.error('❌ Erreur création signalement:', error);
         return null;
       }
 
-      console.log('✅ Signalement créé:', data.id);
+      Logger.debug('✅ Signalement créé:', data.id);
       return data as CloudReport;
     } catch (error) {
-      console.error('❌ Erreur création signalement:', error);
+      Logger.error('❌ Erreur création signalement:', error);
       return null;
     }
   }
@@ -90,7 +91,7 @@ export class CloudReportService {
     allUsers?: boolean; // Nouveau: permet de récupérer tous les signalements si spécifié
   }, userId?: string): Promise<CloudReport[]> {
     try {
-      console.log('☁️ Récupération signalements cloud...');
+      Logger.debug('☁️ Récupération signalements cloud...');
 
       let query = this.supabase
         .from('reports')
@@ -99,7 +100,7 @@ export class CloudReportService {
 
       // FILTRAGE PAR UTILISATEUR - CRITIQUE POUR LA SÉCURITÉ
       if (userId && !filters?.allUsers) {
-        console.log(`🔒 Filtrage par utilisateur: ${userId}`);
+        Logger.debug(`🔒 Filtrage par utilisateur: ${userId}`);
         query = query.eq('user_id', userId);
       }
 
@@ -118,7 +119,7 @@ export class CloudReportService {
       const { data, error } = await query;
 
       if (error) {
-        console.error('❌ Erreur récupération signalements:', error);
+        Logger.error('❌ Erreur récupération signalements:', error);
         return [];
       }
 
@@ -157,10 +158,10 @@ export class CloudReportService {
         })
       );
 
-      console.log(`✅ ${reportsWithConfirmation.length} signalements récupérés (utilisateur: ${userId ? 'filtré' : 'tous'})`);
+      Logger.debug(`✅ ${reportsWithConfirmation.length} signalements récupérés (utilisateur: ${userId ? 'filtré' : 'tous'})`);
       return reportsWithConfirmation;
     } catch (error) {
-      console.error('❌ Erreur récupération signalements:', error);
+      Logger.error('❌ Erreur récupération signalements:', error);
       return [];
     }
   }
@@ -174,11 +175,11 @@ export class CloudReportService {
     limit?: number;
   }, userId?: string): Promise<CloudReport[]> {
     try {
-      console.log('☁️ Récupération de TOUS les signalements...');
+      Logger.debug('☁️ Récupération de TOUS les signalements...');
       // Passer userId pour obtenir les informations de confirmation même pour tous les signalements
       return await this.getReports({ ...filters, allUsers: true }, userId);
     } catch (error) {
-      console.error('❌ Erreur récupération signalements globaux:', error);
+      Logger.error('❌ Erreur récupération signalements globaux:', error);
       return [];
     }
   }
@@ -192,10 +193,10 @@ export class CloudReportService {
     error?: string;
   }> {
     try {
-      console.log(`☁️ Service: Confirmation signalement cloud: ${reportId} par ${userId}`);
+      Logger.debug(`☁️ Service: Confirmation signalement cloud: ${reportId} par ${userId}`);
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return { success: false, error: 'ID utilisateur requis' };
       }
 
@@ -208,7 +209,7 @@ export class CloudReportService {
         .single();
 
       if (existingConfirmation) {
-        console.log(`⚠️ Service: Utilisateur ${userId} a déjà confirmé le signalement ${reportId}`);
+        Logger.debug(`⚠️ Service: Utilisateur ${userId} a déjà confirmé le signalement ${reportId}`);
         return { success: false, alreadyConfirmed: true };
       }
 
@@ -223,14 +224,14 @@ export class CloudReportService {
         });
 
       if (error) {
-        console.error('❌ Erreur confirmation:', error);
+        Logger.error('❌ Erreur confirmation:', error);
         return { success: false, error: error.message };
       }
 
-      console.log(`✅ Signalement confirmé: ${reportId}`);
+      Logger.debug(`✅ Signalement confirmé: ${reportId}`);
       return { success: true };
     } catch (error) {
-      console.error('❌ Erreur confirmation signalement:', error);
+      Logger.error('❌ Erreur confirmation signalement:', error);
       return { success: false, error: error instanceof Error ? error.message : 'Erreur inconnue' };
     }
   }
@@ -250,13 +251,13 @@ export class CloudReportService {
         .order('confirmed_at', { ascending: false });
 
       if (error) {
-        console.error('❌ Erreur récupération confirmations:', error);
+        Logger.error('❌ Erreur récupération confirmations:', error);
         return [];
       }
 
       return data as CloudConfirmation[];
     } catch (error) {
-      console.error('❌ Erreur récupération confirmations:', error);
+      Logger.error('❌ Erreur récupération confirmations:', error);
       return [];
     }
   }
@@ -266,10 +267,10 @@ export class CloudReportService {
    */
   static async deleteReport(reportId: string, userId: string): Promise<boolean> {
     try {
-      console.log(`☁️ Suppression signalement cloud: ${reportId}`);
+      Logger.debug(`☁️ Suppression signalement cloud: ${reportId}`);
 
       if (!userId) {
-        console.error('❌ ID utilisateur requis');
+        Logger.error('❌ ID utilisateur requis');
         return false;
       }
 
@@ -280,14 +281,14 @@ export class CloudReportService {
         .eq('user_id', userId); // Seulement ses propres signalements
 
       if (error) {
-        console.error('❌ Erreur suppression signalement:', error);
+        Logger.error('❌ Erreur suppression signalement:', error);
         return false;
       }
 
-      console.log(`✅ Signalement supprimé: ${reportId}`);
+      Logger.debug(`✅ Signalement supprimé: ${reportId}`);
       return true;
     } catch (error) {
-      console.error('❌ Erreur suppression signalement:', error);
+      Logger.error('❌ Erreur suppression signalement:', error);
       return false;
     }
   }
@@ -333,7 +334,7 @@ export class CloudReportService {
         recentReports: recentReports || 0
       };
     } catch (error) {
-      console.error('❌ Erreur récupération statistiques:', error);
+      Logger.error('❌ Erreur récupération statistiques:', error);
       return { totalReports: 0, totalConfirmations: 0, recentReports: 0 };
     }
   }
@@ -350,7 +351,7 @@ export class CloudReportService {
     resolvedReports: number;
   }> {
     try {
-      console.log('☁️ Récupération statistiques globales...');
+      Logger.debug('☁️ Récupération statistiques globales...');
 
       // Compter tous les signalements
       const { count: totalReports } = await this.supabase
@@ -400,10 +401,10 @@ export class CloudReportService {
         resolvedReports: resolvedReports || 0
       };
 
-      console.log('✅ Statistiques globales récupérées:', stats);
+      Logger.debug('✅ Statistiques globales récupérées:', stats);
       return stats;
     } catch (error) {
-      console.error('❌ Erreur récupération statistiques globales:', error);
+      Logger.error('❌ Erreur récupération statistiques globales:', error);
       return { 
         totalReports: 0, 
         totalUsers: 0, 
@@ -425,7 +426,7 @@ export class CloudReportService {
       const randomPart = Math.random().toString(36).substring(2, 15);
       return `device_${timestamp}_${randomPart}`;
     } catch (error) {
-      console.error('Erreur génération device ID:', error);
+      Logger.error('Erreur génération device ID:', error);
       return 'device_unknown';
     }
   }
@@ -466,7 +467,7 @@ export class CloudReportService {
       // Valeur par défaut sûre
       return 'android';
     } catch (error) {
-      console.error('Erreur détection plateforme:', error);
+      Logger.error('Erreur détection plateforme:', error);
       return 'android';
     }
   }

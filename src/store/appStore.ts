@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import Logger from '../utils/logger';
 import { syncService } from './syncService';
 import { AppState, Notification, PendingAction, Report, User } from './types';
 
@@ -126,7 +127,7 @@ export const useAppStore = create<AppStore>()(
 
       initializeFromCache: () => {
         set({ isInitialized: true });
-        console.log('📱 Store initialisé depuis le cache');
+        Logger.debug('📱 Store initialisé depuis le cache');
       },
 
       // Reports actions
@@ -213,7 +214,7 @@ export const useAppStore = create<AppStore>()(
             try {
               await get().processPendingActions();
             } catch (error) {
-              console.error('❌ Erreur lors de la synchronisation de la modification:', error);
+              Logger.error('❌ Erreur lors de la synchronisation de la modification:', error);
               get().addNotification({
                 type: 'warning',
                 title: 'Synchronisation échouée',
@@ -254,7 +255,7 @@ export const useAppStore = create<AppStore>()(
             try {
               await get().processPendingActions();
             } catch (error) {
-              console.error('❌ Erreur lors de la synchronisation de la suppression:', error);
+              Logger.error('❌ Erreur lors de la synchronisation de la suppression:', error);
               get().addNotification({
                 type: 'warning',
                 title: 'Synchronisation échouée',
@@ -285,10 +286,10 @@ export const useAppStore = create<AppStore>()(
           return;
         }
 
-        console.log('🔄 Début du processus de confirmation:', reportId);
+        Logger.debug('🔄 Début du processus de confirmation:', reportId);
 
         // ÉTAPE 1: Mise à jour du store local (immédiate)
-        console.log('📱 Étape 1: Mise à jour du store local');
+        Logger.debug('📱 Étape 1: Mise à jour du store local');
         set((state) => ({
           reports: state.reports.map((report) =>
             report.id === reportId
@@ -308,7 +309,7 @@ export const useAppStore = create<AppStore>()(
         });
 
         // ÉTAPE 2: Propager les données (cache et notification)
-        console.log('📡 Étape 2: Propagation des données');
+        Logger.debug('📡 Étape 2: Propagation des données');
         
         // Invalider le cache car les confirmations changent les stats
         get().invalidateCache('userStats');
@@ -322,7 +323,7 @@ export const useAppStore = create<AppStore>()(
         });
 
         // ÉTAPE 3: Ajouter à la queue pour synchronisation cloud
-        console.log('☁️ Étape 3: Ajout à la queue de synchronisation cloud');
+        Logger.debug('☁️ Étape 3: Ajout à la queue de synchronisation cloud');
         get().addPendingAction({
           type: 'CONFIRM_REPORT',
           data: { reportId, userId: currentUser.id },
@@ -331,13 +332,13 @@ export const useAppStore = create<AppStore>()(
 
         // ÉTAPE 4: Tenter la synchronisation cloud si en ligne
         if (get().isOnline) {
-          console.log('🌐 Tentative de synchronisation cloud immédiate');
+          Logger.debug('🌐 Tentative de synchronisation cloud immédiate');
           try {
             await get().processPendingActions();
-            console.log('✅ Confirmation synchronisée avec le cloud');
+            Logger.debug('✅ Confirmation synchronisée avec le cloud');
             
             // ÉTAPE 5: Rafraîchir les statistiques persistantes après confirmation
-            console.log('� Synchronisation des statistiques persistantes...');
+            Logger.debug('� Synchronisation des statistiques persistantes...');
             await get().fetchUserStats(true); // Force refresh des stats depuis la DB
             
             // Notification de succès de synchronisation
@@ -347,7 +348,7 @@ export const useAppStore = create<AppStore>()(
               message: 'Votre confirmation a été enregistrée sur le serveur.',
             });
           } catch (error) {
-            console.warn('⚠️ Synchronisation cloud échouée, sera reprise plus tard:', error);
+            Logger.warn('⚠️ Synchronisation cloud échouée, sera reprise plus tard:', error);
             
             // Notification d'info sur la synchronisation différée
             get().addNotification({
@@ -358,7 +359,7 @@ export const useAppStore = create<AppStore>()(
             });
           }
         } else {
-          console.log('📴 Hors ligne - synchronisation différée');
+          Logger.debug('📴 Hors ligne - synchronisation différée');
           get().addNotification({
             type: 'info',
             title: 'Confirmation sauvegardée',
@@ -367,7 +368,7 @@ export const useAppStore = create<AppStore>()(
           });
         }
 
-        console.log('✅ Processus de confirmation terminé');
+        Logger.debug('✅ Processus de confirmation terminé');
       },
 
       setReports: (reports) => set({ reports }),
@@ -385,7 +386,7 @@ export const useAppStore = create<AppStore>()(
       ensureUserInDatabase: async (clerkUser) => {
         try {
           if (!clerkUser?.id) {
-            console.error('❌ [ensureUserInDatabase] Aucun utilisateur Clerk fourni');
+            Logger.error('❌ [ensureUserInDatabase] Aucun utilisateur Clerk fourni');
             get().addNotification({
               type: 'error',
               title: 'Erreur d\'authentification',
@@ -395,8 +396,8 @@ export const useAppStore = create<AppStore>()(
             return;
           }
 
-          console.log(`🔍 [ensureUserInDatabase] Début pour: ${clerkUser.id}`);
-          console.log(`📋 [ensureUserInDatabase] Données utilisateur:`, {
+          Logger.debug(`🔍 [ensureUserInDatabase] Début pour: ${clerkUser.id}`);
+          Logger.debug(`📋 [ensureUserInDatabase] Données utilisateur:`, {
             id: clerkUser.id,
             email: clerkUser.emailAddresses?.[0]?.emailAddress,
             firstName: clerkUser.firstName,
@@ -406,7 +407,7 @@ export const useAppStore = create<AppStore>()(
           // Importer dynamiquement pour éviter les cycles de dépendance
           const { CloudUserService } = await import('../services/cloudUserService');
 
-          console.log(`🔍 [ensureUserInDatabase] Vérification existence utilisateur: ${clerkUser.id}`);
+          Logger.debug(`🔍 [ensureUserInDatabase] Vérification existence utilisateur: ${clerkUser.id}`);
 
           // Vérifier si l'utilisateur existe déjà avec gestion d'erreur robuste
           let existingUser = null;
@@ -415,20 +416,20 @@ export const useAppStore = create<AppStore>()(
 
           try {
             existingUser = await CloudUserService.getUserProfile(clerkUser.id);
-            console.log(`📊 [ensureUserInDatabase] Résultat vérification:`, {
+            Logger.debug(`📊 [ensureUserInDatabase] Résultat vérification:`, {
               userExists: !!existingUser,
               userId: existingUser?.id,
               email: existingUser?.email
             });
           } catch (error) {
             checkError = error;
-            console.warn('⚠️ [ensureUserInDatabase] Erreur lors de la vérification utilisateur:', error);
+            Logger.warn('⚠️ [ensureUserInDatabase] Erreur lors de la vérification utilisateur:', error);
             userCheckFailed = true;
             
             // Si c'est une erreur réseau, on peut réessayer plus tard
             const errorMessage = error instanceof Error ? error.message : 'Erreur inconnue';
             if (errorMessage.includes('fetch') || errorMessage.includes('network')) {
-              console.error('🌐 [ensureUserInDatabase] Erreur réseau détectée');
+              Logger.error('🌐 [ensureUserInDatabase] Erreur réseau détectée');
               get().addNotification({
                 type: 'error',
                 title: 'Problème de connexion',
@@ -445,23 +446,23 @@ export const useAppStore = create<AppStore>()(
 
           if (userCheckFailed) {
             // Erreur de vérification, ne pas créer pour éviter les doublons
-            console.error('❌ [ensureUserInDatabase] Impossible de vérifier l\'utilisateur:', checkError);
+            Logger.error('❌ [ensureUserInDatabase] Impossible de vérifier l\'utilisateur:', checkError);
             get().addNotification({
               type: 'error',
               title: 'Erreur de base de données',
-              message: 'Impossible de vérifier votre profil dans la base de données. Détails dans la console.',
+              message: 'Impossible de vérifier votre profil dans la base de données. Consultez les logs pour plus de détails.',
               persistent: true,
               action: {
                 label: 'Voir erreur',
-                onPress: () => console.error('[Error Details]', checkError)
+                onPress: () => Logger.error('[Error Details]', checkError)
               }
             });
             throw new Error('Impossible de vérifier l\'existence de l\'utilisateur en base');
           }
           
           if (existingUser) {
-            console.log(`✅ [ensureUserInDatabase] Utilisateur existant trouvé: ${existingUser.id}`);
-            console.log(`📋 [ensureUserInDatabase] Détails utilisateur existant:`, {
+            Logger.debug(`✅ [ensureUserInDatabase] Utilisateur existant trouvé: ${existingUser.id}`);
+            Logger.debug(`📋 [ensureUserInDatabase] Détails utilisateur existant:`, {
               email: existingUser.email,
               firstName: existingUser.first_name,
               lastName: existingUser.last_name,
@@ -473,13 +474,13 @@ export const useAppStore = create<AppStore>()(
             set({ 
               currentUser: {
                 id: existingUser.id,
-                firstName: existingUser.first_name || '',
-                lastName: existingUser.last_name || '',
+                first_name: existingUser.first_name || '',
+                last_name: existingUser.last_name || '',
                 email: existingUser.email,
-                imageUrl: existingUser.image_url,
+                image_url: existingUser.image_url,
                 phone: existingUser.phone_number,
-                createdAt: existingUser.created_at,
-                lastLogin: existingUser.updated_at || new Date().toISOString(),
+                created_at: existingUser.created_at,
+                last_login: existingUser.updated_at || new Date().toISOString(),
                 stats: get().currentUser?.stats || {
                   totalReports: 0,
                   totalConfirmations: 0,
@@ -494,17 +495,17 @@ export const useAppStore = create<AppStore>()(
             // Mettre à jour le last_login
             try {
               await CloudUserService.recordUserActivity(clerkUser.id, 'login');
-              console.log(`✅ [ensureUserInDatabase] Last login mis à jour pour: ${clerkUser.id}`);
+              Logger.debug(`✅ [ensureUserInDatabase] Last login mis à jour pour: ${clerkUser.id}`);
             } catch (loginError) {
-              console.warn(`⚠️ [ensureUserInDatabase] Impossible de mettre à jour last_login:`, loginError);
+              Logger.warn(`⚠️ [ensureUserInDatabase] Impossible de mettre à jour last_login:`, loginError);
             }
             
-            console.log(`✅ [ensureUserInDatabase] Utilisateur existant synchronisé: ${clerkUser.id}`);
+            Logger.debug(`✅ [ensureUserInDatabase] Utilisateur existant synchronisé: ${clerkUser.id}`);
             return;
           }
 
           // Créer le nouvel utilisateur
-          console.log(`➕ [ensureUserInDatabase] Création nouvel utilisateur: ${clerkUser.id}`);
+          Logger.debug(`➕ [ensureUserInDatabase] Création nouvel utilisateur: ${clerkUser.id}`);
           
           const userData = {
             id: clerkUser.id,
@@ -515,13 +516,13 @@ export const useAppStore = create<AppStore>()(
             phone_number: clerkUser.phoneNumbers?.[0]?.phoneNumber,
           };
 
-          console.log(`📋 [ensureUserInDatabase] Données à créer:`, userData);
+          Logger.debug(`📋 [ensureUserInDatabase] Données à créer:`, userData);
 
           const newUser = await CloudUserService.createOrUpdateUser(userData);
           
           if (newUser) {
-            console.log(`✅ [ensureUserInDatabase] Nouvel utilisateur créé: ${newUser.id}`);
-            console.log(`📋 [ensureUserInDatabase] Détails utilisateur créé:`, {
+            Logger.debug(`✅ [ensureUserInDatabase] Nouvel utilisateur créé: ${newUser.id}`);
+            Logger.debug(`📋 [ensureUserInDatabase] Détails utilisateur créé:`, {
               email: newUser.email,
               firstName: newUser.first_name,
               lastName: newUser.last_name,
@@ -532,13 +533,13 @@ export const useAppStore = create<AppStore>()(
             set({ 
               currentUser: {
                 id: newUser.id,
-                firstName: newUser.first_name || '',
-                lastName: newUser.last_name || '',
+                first_name: newUser.first_name || '',
+                last_name: newUser.last_name || '',
                 email: newUser.email,
-                imageUrl: newUser.image_url,
+                image_url: newUser.image_url,
                 phone: newUser.phone_number,
-                createdAt: newUser.created_at,
-                lastLogin: newUser.updated_at || new Date().toISOString(),
+                created_at: newUser.created_at,
+                last_login: newUser.updated_at || new Date().toISOString(),
                 stats: {
                   totalReports: 0,
                   totalConfirmations: 0,
@@ -552,11 +553,11 @@ export const useAppStore = create<AppStore>()(
 
             // Créer les statistiques par défaut avec service robuste
             try {
-              console.log(`📊 [ensureUserInDatabase] Création des statistiques par défaut pour: ${newUser.id}`);
+              Logger.debug(`📊 [ensureUserInDatabase] Création des statistiques par défaut pour: ${newUser.id}`);
               const { CloudUserStatsServiceRobust } = await import('../services/cloudUserStatsServiceRobust');
               const statsResult = await CloudUserStatsServiceRobust.createDefaultStatsWithFallback(newUser.id);
               
-              console.log(`✅ [ensureUserInDatabase] Statistiques créées:`, statsResult);
+              Logger.debug(`✅ [ensureUserInDatabase] Statistiques créées:`, statsResult);
               
               // Mettre à jour le store avec les statistiques créées (même si fallback)
               set(state => ({
@@ -566,19 +567,19 @@ export const useAppStore = create<AppStore>()(
                 } : null
               }));
               
-              console.log(`✅ [ensureUserInDatabase] Statistiques initialisées pour: ${newUser.id}`);
+              Logger.debug(`✅ [ensureUserInDatabase] Statistiques initialisées pour: ${newUser.id}`);
             } catch (statsError) {
-              console.error(`❌ [ensureUserInDatabase] ERREUR CRITIQUE - Impossible d'initialiser les stats pour ${newUser.id}:`, statsError);
+              Logger.error(`❌ [ensureUserInDatabase] ERREUR CRITIQUE - Impossible d'initialiser les stats pour ${newUser.id}:`, statsError);
               
               // Afficher l'erreur à l'utilisateur pour debug
               get().addNotification({
                 type: 'warning',
                 title: 'Statistiques non initialisées',
-                message: 'Votre profil a été créé mais les statistiques ne sont pas disponibles. Détails dans la console.',
+                message: 'Votre profil a été créé mais les statistiques ne sont pas disponibles. Consultez les logs pour plus de détails.',
                 persistent: false,
                 action: {
                   label: 'Voir erreur',
-                  onPress: () => console.error('[Stats Error Details]', statsError)
+                  onPress: () => Logger.error('[Stats Error Details]', statsError)
                 }
               });
               
@@ -608,9 +609,9 @@ export const useAppStore = create<AppStore>()(
               persistent: false
             });
             
-            console.log(`🎉 [ensureUserInDatabase] Processus terminé avec succès pour: ${newUser.id}`);
+            Logger.debug(`🎉 [ensureUserInDatabase] Processus terminé avec succès pour: ${newUser.id}`);
           } else {
-            console.error('❌ [ensureUserInDatabase] Échec de la création utilisateur - newUser est null');
+            Logger.error('❌ [ensureUserInDatabase] Échec de la création utilisateur - newUser est null');
             get().addNotification({
               type: 'error',
               title: 'Erreur de création de profil',
@@ -624,10 +625,10 @@ export const useAppStore = create<AppStore>()(
           }
 
         } catch (error) {
-          console.error('❌ [ensureUserInDatabase] Erreur lors de la vérification/création utilisateur:', error);
+          Logger.error('❌ [ensureUserInDatabase] Erreur lors de la vérification/création utilisateur:', error);
           
           // Afficher les détails de l'erreur dans la console pour debug
-          console.error('[ensureUserInDatabase] Error details:', {
+          Logger.error('[ensureUserInDatabase] Error details:', {
             errorMessage: error instanceof Error ? error.message : 'Unknown error',
             errorStack: error instanceof Error ? error.stack : undefined,
             clerkUserId: clerkUser?.id,
@@ -648,7 +649,7 @@ export const useAppStore = create<AppStore>()(
             action: {
               label: 'Réessayer',
               onPress: () => {
-                console.log('🔄 [ensureUserInDatabase] Tentative de re-synchronisation utilisateur');
+                Logger.debug('🔄 [ensureUserInDatabase] Tentative de re-synchronisation utilisateur');
                 get().ensureUserInDatabase(clerkUser);
               }
             }
@@ -667,7 +668,7 @@ export const useAppStore = create<AppStore>()(
               message: 'Problème de permissions dans la base de données. Contactez le support technique.',
               action: {
                 label: 'Voir détails',
-                onPress: () => console.error('[RLS Error Details]', error)
+                onPress: () => Logger.error('[RLS Error Details]', error)
               }
             };
           } else if (isDatabaseError) {
@@ -677,7 +678,7 @@ export const useAppStore = create<AppStore>()(
               message: 'Problème avec la base de données. Réessayez ou contactez le support.',
               action: {
                 label: 'Debug',
-                onPress: () => console.error('[Database Error Details]', error)
+                onPress: () => Logger.error('[Database Error Details]', error)
               }
             };
           } else {
@@ -693,7 +694,7 @@ export const useAppStore = create<AppStore>()(
         try {
           const currentUser = get().currentUser;
           if (!currentUser?.id) {
-            console.log('🔐 Aucun utilisateur connecté pour vérifier l\'onboarding');
+            Logger.debug('🔐 Aucun utilisateur connecté pour vérifier l\'onboarding');
             return false;
           }
 
@@ -701,11 +702,11 @@ export const useAppStore = create<AppStore>()(
           const { CloudUserService } = await import('../services/cloudUserService');
           
           // S'assurer que l'utilisateur existe d'abord
-          console.log(`🔍 Vérification existence utilisateur pour onboarding: ${currentUser.id}`);
+          Logger.debug(`🔍 Vérification existence utilisateur pour onboarding: ${currentUser.id}`);
           let userProfile = await CloudUserService.getUserProfile(currentUser.id);
           
           if (!userProfile) {
-            console.log(`➕ Utilisateur non trouvé, création pour onboarding: ${currentUser.id}`);
+            Logger.debug(`➕ Utilisateur non trouvé, création pour onboarding: ${currentUser.id}`);
             // L'utilisateur n'existe pas, le créer d'abord
             await get().ensureUserInDatabase(currentUser);
             
@@ -718,14 +719,14 @@ export const useAppStore = create<AppStore>()(
           
           const hasCompleted = userProfile?.has_completed_onboarding || false;
           
-          console.log(`🎯 Statut onboarding pour ${currentUser.id}:`, hasCompleted);
+          Logger.debug(`🎯 Statut onboarding pour ${currentUser.id}:`, hasCompleted);
           
           // Mettre à jour le store
           set({ shouldShowOnboarding: !hasCompleted });
           
           return hasCompleted;
         } catch (error) {
-          console.error('❌ Erreur lors de la vérification du statut d\'onboarding:', error);
+          Logger.error('❌ Erreur lors de la vérification du statut d\'onboarding:', error);
           // En cas d'erreur, considérer que l'onboarding est nécessaire
           set({ shouldShowOnboarding: true });
           return false;
@@ -736,21 +737,21 @@ export const useAppStore = create<AppStore>()(
         try {
           const currentUser = get().currentUser;
           if (!currentUser?.id) {
-            console.error('❌ Aucun utilisateur connecté pour marquer l\'onboarding comme terminé');
+            Logger.error('❌ Aucun utilisateur connecté pour marquer l\'onboarding comme terminé');
             return;
           }
 
-          console.log(`✅ Marquage de l'onboarding comme terminé pour ${currentUser.id}`);
+          Logger.debug(`✅ Marquage de l'onboarding comme terminé pour ${currentUser.id}`);
 
           // Importer le service utilisateur cloud
           const { CloudUserService } = await import('../services/cloudUserService');
           
           // S'assurer que l'utilisateur existe d'abord
-          console.log(`🔍 Vérification existence utilisateur avant onboarding: ${currentUser.id}`);
+          Logger.debug(`🔍 Vérification existence utilisateur avant onboarding: ${currentUser.id}`);
           const existingUser = await CloudUserService.getUserProfile(currentUser.id);
           
           if (!existingUser) {
-            console.log(`➕ Utilisateur non trouvé, création avant onboarding: ${currentUser.id}`);
+            Logger.debug(`➕ Utilisateur non trouvé, création avant onboarding: ${currentUser.id}`);
             // L'utilisateur n'existe pas, le créer d'abord
             await get().ensureUserInDatabase(currentUser);
             
@@ -764,7 +765,7 @@ export const useAppStore = create<AppStore>()(
           // Mettre à jour le store local
           set({ shouldShowOnboarding: false });
           
-          console.log('🎉 Onboarding marqué comme terminé');
+          Logger.debug('🎉 Onboarding marqué comme terminé');
           
           // Notification de bienvenue
           get().addNotification({
@@ -775,7 +776,7 @@ export const useAppStore = create<AppStore>()(
           });
 
         } catch (error) {
-          console.error('❌ Erreur lors de la finalisation de l\'onboarding:', error);
+          Logger.error('❌ Erreur lors de la finalisation de l\'onboarding:', error);
           get().addNotification({
             type: 'warning',
             title: 'Onboarding terminé',
@@ -898,7 +899,7 @@ export const useAppStore = create<AppStore>()(
 
       // Méthode utilitaire pour gérer les erreurs critiques
       handleCriticalError: (error, context) => {
-        console.error(`❌ Erreur critique dans ${context}:`, error);
+        Logger.error(`❌ Erreur critique dans ${context}:`, error);
         
         const errorMessage = error instanceof Error ? error.message : 'Erreur inconnue';
         const isNetworkError = errorMessage.includes('fetch') || errorMessage.includes('network') || errorMessage.includes('connection');
@@ -914,7 +915,7 @@ export const useAppStore = create<AppStore>()(
             label: 'Signaler le problème',
             onPress: () => {
               // Ici vous pourriez intégrer un système de rapport d'erreur
-              console.log('📧 Rapport d\'erreur demandé:', { error: errorMessage, context });
+              Logger.debug('📧 Rapport d\'erreur demandé:', { error: errorMessage, context });
               get().addNotification({
                 type: 'info',
                 title: 'Merci pour le signalement',
@@ -938,13 +939,13 @@ export const useAppStore = create<AppStore>()(
           
           // Si on a des données en cache et qu'elles sont valides, et que l'utilisateur ne force pas le refresh
           if (!forceRefresh && state.reports.length > 0 && state.isCacheValid('reports') && state.isInitialized) {
-            console.log('📱 Utilisation des signalements depuis le cache');
+            Logger.debug('📱 Utilisation des signalements depuis le cache');
             return;
           }
 
           // Sinon, charger depuis le serveur
           set({ isLoading: !state.isInitialized }); // Pas de loading si on a déjà des données
-          console.log('☁️ Chargement des signalements depuis le serveur...');
+          Logger.debug('☁️ Chargement des signalements depuis le serveur...');
           
           const reports = await syncService.fetchReports(state.currentUser?.id);
           set({ reports });
@@ -968,11 +969,11 @@ export const useAppStore = create<AppStore>()(
 
       fetchAllReports: async (forceRefresh = false): Promise<Report[]> => {
         try {
-          console.log('☁️ Chargement de TOUS les signalements depuis le serveur...');
+          Logger.debug('☁️ Chargement de TOUS les signalements depuis le serveur...');
           
           const state = get();
           const allReports = await syncService.fetchAllReports(state.currentUser?.id);
-          console.log(`✅ ${allReports.length} signalements globaux récupérés`);
+          Logger.debug(`✅ ${allReports.length} signalements globaux récupérés`);
           
           // Mettre à jour le store avec tous les signalements si force refresh
           if (forceRefresh) {
@@ -982,7 +983,7 @@ export const useAppStore = create<AppStore>()(
           
           return allReports;
         } catch (error) {
-          console.error('Erreur lors du chargement de tous les signalements:', error);
+          Logger.error('Erreur lors du chargement de tous les signalements:', error);
           return []; // Retourner un tableau vide en cas d'erreur
         }
       },
@@ -991,7 +992,7 @@ export const useAppStore = create<AppStore>()(
         try {
           const currentUser = get().currentUser;
           if (!currentUser?.id) {
-            console.warn('No current user ID available for stats');
+            Logger.warn('No current user ID available for stats');
             return;
           }
 
@@ -999,11 +1000,11 @@ export const useAppStore = create<AppStore>()(
           
           // Si les stats en cache sont valides et qu'on ne force pas le refresh
           if (!forceRefresh && currentUser.stats && state.isCacheValid('userStats') && state.isInitialized) {
-            console.log('📱 Utilisation des statistiques depuis le cache');
+            Logger.debug('📱 Utilisation des statistiques depuis le cache');
             return;
           }
 
-          console.log('☁️ Chargement des statistiques depuis le serveur...');
+          Logger.debug('☁️ Chargement des statistiques depuis le serveur...');
           
           // Importer le service de statistiques persistantes (RLS maintenant désactivé)
           const { CloudUserStatsService } = await import('../services/cloudUserStatsService');
@@ -1019,7 +1020,7 @@ export const useAppStore = create<AppStore>()(
               )
             ]) as any;
           } catch (error) {
-            console.warn('⚠️ Impossible de charger les statistiques, utilisation des valeurs par défaut:', error);
+            Logger.warn('⚠️ Impossible de charger les statistiques, utilisation des valeurs par défaut:', error);
             // Fallback immédiat avec des stats vides
             cloudStats = {
               totalReports: 0,
@@ -1050,12 +1051,12 @@ export const useAppStore = create<AppStore>()(
             await CloudUserStatsService.updateUserActivity(currentUser.id);
             
             get().updateCacheTimestamp('userStats');
-            console.log('✅ Statistiques persistantes synchronisées:', cloudStats);
+            Logger.debug('✅ Statistiques persistantes synchronisées:', cloudStats);
           } else {
-            console.warn('⚠️ Impossible de récupérer les statistiques persistantes');
+            Logger.warn('⚠️ Impossible de récupérer les statistiques persistantes');
           }
         } catch (error) {
-          console.warn('⚠️ Erreur lors du chargement des statistiques persistantes:', error);
+          Logger.warn('⚠️ Erreur lors du chargement des statistiques persistantes:', error);
           
           // Notification informative mais non bloquante
           get().addNotification({
@@ -1106,11 +1107,11 @@ export const useAppStore = create<AppStore>()(
           // Charger les données en arrière-plan si le cache est expiré
           setTimeout(() => {
             if (!state.isCacheValid('reports')) {
-              console.log('⏰ Cache des signalements expiré, refresh en arrière-plan');
+              Logger.debug('⏰ Cache des signalements expiré, refresh en arrière-plan');
               state.fetchReports(true);
             }
             if (!state.isCacheValid('userStats')) {
-              console.log('⏰ Cache des stats utilisateur expiré, refresh en arrière-plan');
+              Logger.debug('⏰ Cache des stats utilisateur expiré, refresh en arrière-plan');
               state.fetchUserStats(true);
             }
           }, 1000); // Délai pour éviter le rush initial

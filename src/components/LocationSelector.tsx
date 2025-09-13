@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Modal, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import Logger from '../utils/logger';
 
 interface LocationSelectorProps {
   visible: boolean;
@@ -160,9 +161,9 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
               weight: 2
             }).addTo(map).bindPopup('📍 Position de référence');
             
-            console.log('Map initialized successfully');
+            Logger.debug('Map initialized successfully');
           } catch (error) {
-            console.error('Error initializing map:', error);
+            Logger.error('Error initializing map:', error);
           }
         }
         
@@ -210,7 +211,7 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
               }));
             }
           } catch (error) {
-            console.error('Error sending message to React Native:', error);
+            Logger.error('Error sending message to React Native:', error);
           }
         }
         
@@ -230,7 +231,7 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
         setSelectedLocation(data.location);
       }
     } catch (error) {
-      console.error('Error parsing WebView message:', error);
+      Logger.error('Error parsing WebView message:', error);
     }
   };
 
@@ -284,11 +285,11 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
               <Text className="text-gray-600">Chargement de la carte...</Text>
             </View>
           )}
-          onLoadStart={() => console.log('WebView loading started')}
-          onLoadEnd={() => console.log('WebView loading finished')}
+          onLoadStart={() => Logger.debug('WebView loading started')}
+          onLoadEnd={() => Logger.debug('WebView loading finished')}
           onError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
-            console.error('WebView error: ', nativeEvent);
+            Logger.error('WebView error: ', nativeEvent);
           }}
           mixedContentMode="compatibility"
           allowsInlineMediaPlayback={true}

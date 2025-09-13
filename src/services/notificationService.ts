@@ -1,3 +1,4 @@
+import Logger from '../utils/logger';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
@@ -110,7 +111,7 @@ export class NotificationService {
 
       return status === 'granted';
     } catch (error) {
-      console.error('Erreur lors de la demande de permission:', error);
+      Logger.error('Erreur lors de la demande de permission:', error);
       return false;
     }
   }
@@ -164,7 +165,7 @@ export class NotificationService {
 
       return true;
     } catch (error) {
-      console.error('Erreur lors de l\'envoi du test:', error);
+      Logger.error('Erreur lors de l\'envoi du test:', error);
       Alert.alert(
         'Erreur',
         `Impossible d'envoyer la notification de test: ${error}`
@@ -178,7 +179,7 @@ export class NotificationService {
       await Notifications.cancelAllScheduledNotificationsAsync();
       Alert.alert('Succès', 'Toutes les notifications programmées ont été annulées.');
     } catch (error) {
-      console.error('Erreur lors de l\'annulation:', error);
+      Logger.error('Erreur lors de l\'annulation:', error);
       Alert.alert('Erreur', 'Impossible d\'annuler les notifications.');
     }
   }
@@ -187,7 +188,7 @@ export class NotificationService {
     try {
       return await Notifications.getAllScheduledNotificationsAsync();
     } catch (error) {
-      console.error('Erreur lors de la récupération des notifications:', error);
+      Logger.error('Erreur lors de la récupération des notifications:', error);
       return [];
     }
   }
@@ -195,12 +196,12 @@ export class NotificationService {
   // Pour les notifications push (plus tard avec un serveur)
   static async registerForPushNotifications(): Promise<string | null> {
     if (this.isExpoGo()) {
-      console.warn('Push notifications not supported in Expo Go');
+      Logger.warn('Push notifications not supported in Expo Go');
       return null;
     }
 
     if (!Device.isDevice) {
-      console.warn('Push notifications only work on physical devices');
+      Logger.warn('Push notifications only work on physical devices');
       return null;
     }
 
@@ -209,10 +210,10 @@ export class NotificationService {
         projectId: Constants.expoConfig?.extra?.eas?.projectId,
       });
       
-      console.log('Push token:', token.data);
+      Logger.debug('Push token:', token.data);
       return token.data;
     } catch (error) {
-      console.error('Failed to get push token:', error);
+      Logger.error('Failed to get push token:', error);
       return null;
     }
   }

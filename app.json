@@ -22,8 +22,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/icons/icon-light.png",
-        "backgroundColor": "#ffffff"
+        "foregroundImage": "./assets/images/icons/icon-light.png"
+        
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",

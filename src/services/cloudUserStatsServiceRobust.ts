@@ -3,6 +3,7 @@
  * Ce service implémente une logique de fallback intelligente pour éviter
  * les erreurs d'ajout d'utilisateurs
  */
+import Logger from '../utils/logger';
 import { SupabaseService } from './supabaseService';
 
 export interface UserStatsDisplay {
@@ -23,7 +24,7 @@ export class CloudUserStatsServiceRobust {
    * Créer des statistiques par défaut avec fallback intelligent
    */
   static async createDefaultStatsWithFallback(userId: string): Promise<UserStatsDisplay> {
-    console.log(`🛡️ Création statistiques robuste pour: ${userId}`);
+    Logger.debug(`🛡️ Création statistiques robuste pour: ${userId}`);
 
     // Statistiques par défaut comme fallback
     const defaultStats: UserStatsDisplay = {
@@ -57,31 +58,31 @@ export class CloudUserStatsServiceRobust {
         .single();
 
       if (!error && data) {
-        console.log(`✅ Statistiques créées en base pour: ${userId}`);
+        Logger.debug(`✅ Statistiques créées en base pour: ${userId}`);
         return defaultStats;
       }
 
       // Gestion des erreurs spécifiques
       if (error) {
         if (error.code === '42501') {
-          console.warn(`⚠️ Erreur RLS détectée pour ${userId} - utilisation du mode fallback`);
+          Logger.warn(`⚠️ Erreur RLS détectée pour ${userId} - utilisation du mode fallback`);
           await this.logFallbackUsage(userId, 'RLS_ERROR');
         } else if (error.code === '23503') {
-          console.warn(`⚠️ Contrainte FK pour ${userId} - utilisateur pas encore propagé`);
+          Logger.warn(`⚠️ Contrainte FK pour ${userId} - utilisateur pas encore propagé`);
           await this.logFallbackUsage(userId, 'FK_ERROR');
         } else {
-          console.warn(`⚠️ Erreur inconnue pour ${userId}:`, error);
+          Logger.warn(`⚠️ Erreur inconnue pour ${userId}:`, error);
           await this.logFallbackUsage(userId, 'UNKNOWN_ERROR');
         }
       }
 
     } catch (exception) {
-      console.warn(`⚠️ Exception lors de la création stats pour ${userId}:`, exception);
+      Logger.warn(`⚠️ Exception lors de la création stats pour ${userId}:`, exception);
       await this.logFallbackUsage(userId, 'EXCEPTION');
     }
 
     // Fallback: Retourner les stats par défaut
-    console.log(`🔄 Mode fallback activé pour ${userId}`);
+    Logger.debug(`🔄 Mode fallback activé pour ${userId}`);
     return defaultStats;
   }
 
@@ -111,11 +112,11 @@ export class CloudUserStatsServiceRobust {
       }
 
       // Fallback: Calcul en temps réel
-      console.log(`🔄 Calcul temps réel des stats pour ${userId}`);
+      Logger.debug(`🔄 Calcul temps réel des stats pour ${userId}`);
       return await this.calculateRealTimeStats(userId);
 
     } catch (error) {
-      console.warn(`⚠️ Erreur récupération stats pour ${userId}:`, error);
+      Logger.warn(`⚠️ Erreur récupération stats pour ${userId}:`, error);
       return await this.calculateRealTimeStats(userId);
     }
   }
@@ -158,11 +159,11 @@ export class CloudUserStatsServiceRobust {
         streakDays: 0
       };
 
-      console.log(`✅ Statistiques calculées en temps réel pour ${userId}:`, stats);
+      Logger.debug(`✅ Statistiques calculées en temps réel pour ${userId}:`, stats);
       return stats;
 
     } catch (error) {
-      console.error(`❌ Erreur calcul temps réel pour ${userId}:`, error);
+      Logger.error(`❌ Erreur calcul temps réel pour ${userId}:`, error);
       
       // Dernier fallback: statistiques vides
       return {
@@ -183,7 +184,7 @@ export class CloudUserStatsServiceRobust {
    */
   private static async logFallbackUsage(userId: string, reason: string): Promise<void> {
     try {
-      console.log(`📊 Fallback utilisé pour ${userId}: ${reason}`);
+      Logger.debug(`Fallback utilisé pour ${userId}: ${reason}`);
       
       // On pourrait enregistrer dans une table de logs si nécessaire
       // await this.supabase.from('fallback_logs').insert({
@@ -194,7 +195,7 @@ export class CloudUserStatsServiceRobust {
       
     } catch (error) {
       // Ne pas faire échouer le processus principal pour un problème de log
-      console.warn('⚠️ Impossible de logger le fallback:', error);
+      Logger.warn('Impossible de logger le fallback:', error);
     }
   }
 

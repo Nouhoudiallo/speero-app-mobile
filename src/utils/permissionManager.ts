@@ -2,13 +2,21 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Location from 'expo-location';
 import { Alert, Linking } from 'react-native';
+import Logger from './logger';
 
-// Import conditionnel pour expo-notifications
+// Import conditionnel pour expo-notifications avec protection Expo Go
 let Notifications: any = null;
-try {
-  Notifications = require('expo-notifications');
-} catch (error) {
-  console.warn('expo-notifications not available in this environment');
+const isExpoGo = Constants.appOwnership === 'expo';
+
+if (!isExpoGo) {
+  try {
+    Notifications = require('expo-notifications');
+    Logger.debug('📱 expo-notifications chargé avec succès');
+  } catch (error) {
+    Logger.warn('⚠️ expo-notifications not available in this environment:', error);
+  }
+} else {
+  Logger.warn('⚠️ expo-notifications désactivé dans Expo Go - utilisez un development build');
 }
 
 export interface PermissionStatus {
@@ -26,7 +34,7 @@ export class PermissionManager {
       try {
         notificationStatus = await Notifications.getPermissionsAsync();
       } catch (error) {
-        console.warn('Could not check notification permissions:', error);
+        Logger.warn('Could not check notification permissions:', error);
       }
     }
 
@@ -99,7 +107,7 @@ export class PermissionManager {
 
       return false;
     } catch (error) {
-      console.error('Erreur lors de la demande de permission:', error);
+      Logger.error('Erreur lors de la demande de permission:', error);
       Alert.alert('Erreur', 'Impossible de demander les permissions de notification.');
       return false;
     }
@@ -181,7 +189,7 @@ export class PermissionManager {
         trigger: null, // Notification immédiate
       });
     } catch (error) {
-      console.error('Erreur lors de la programmation de la notification:', error);
+      Logger.error('Erreur lors de la programmation de la notification:', error);
       Alert.alert('Erreur', 'Impossible de programmer la notification de test.');
     }
   }
@@ -203,7 +211,7 @@ export class PermissionManager {
 
       return location;
     } catch (error) {
-      console.error('Erreur lors de l\'obtention de la localisation:', error);
+      Logger.error('Erreur lors de l\'obtention de la localisation:', error);
       return null;
     }
   }
@@ -222,7 +230,7 @@ export class PermissionManager {
 
       return 'Localisation inconnue';
     } catch (error) {
-      console.error('Erreur lors de la géolocalisation inverse:', error);
+      Logger.error('Erreur lors de la géolocalisation inverse:', error);
       return 'Localisation inconnue';
     }
   }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import Logger from '../utils/logger';
 import { getWebViewProps } from '../utils/platformUtils';
 
 interface InlineMapSelectorProps {
@@ -386,9 +387,9 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
             ` : ''}
             
             updateCoordinatesDisplay();
-            console.log('${isIOS ? 'iOS' : 'Android'} optimized map initialized');
+            Logger.debug('${isIOS ? 'iOS' : 'Android'} optimized map initialized');
           } catch (error) {
-            console.error('Error initializing map:', error);
+            Logger.error('Error initializing map:', error);
           }
         }
         
@@ -487,7 +488,7 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
               }));
             }
           } catch (error) {
-            console.error('Error sending message:', error);
+            Logger.error('Error sending message:', error);
           }
         }
         
@@ -589,7 +590,7 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
         onLocationSelected(data.location);
       }
     } catch (error) {
-      console.error('Error parsing WebView message:', error);
+      Logger.error('Error parsing WebView message:', error);
     }
   };
 
@@ -636,7 +637,7 @@ export const InlineMapSelector: React.FC<InlineMapSelectorProps> = ({
           )}
           onError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
-            console.error('WebView error: ', nativeEvent);
+            Logger.error('WebView error: ', nativeEvent);
           }}
           mixedContentMode="compatibility"
           allowsProtectedMedia={false}

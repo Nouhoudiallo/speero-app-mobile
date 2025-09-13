@@ -1,3 +1,4 @@
+import Logger from './logger';
 /**
  * Utilitaires pour compresser/décompresser des données
  * Utile pour économiser de l'espace dans la base de données
@@ -16,7 +17,7 @@ export const compressData = (data: any): string => {
     // Encoder en base64 pour stockage sécurisé
     return btoa(jsonString);
   } catch (error) {
-    console.error('Erreur de compression:', error);
+    Logger.error('Erreur de compression:', error);
     return '';
   }
 };
@@ -36,7 +37,7 @@ export const decompressData = <T = any>(compressedString: string): T | null => {
     // Parser le JSON
     return JSON.parse(jsonString) as T;
   } catch (error) {
-    console.error('Erreur de décompression:', error);
+    Logger.error('Erreur de décompression:', error);
     return null;
   }
 };
@@ -53,7 +54,7 @@ export const compressCoordinates = (
       .map(coord => `${coord.latitude.toFixed(6)},${coord.longitude.toFixed(6)}`)
       .join(';');
   } catch (error) {
-    console.error('Erreur de compression des coordonnées:', error);
+    Logger.error('Erreur de compression des coordonnées:', error);
     return '';
   }
 };
@@ -72,7 +73,7 @@ export const decompressCoordinates = (
       return { latitude: lat, longitude: lng };
     });
   } catch (error) {
-    console.error('Erreur de décompression des coordonnées:', error);
+    Logger.error('Erreur de décompression des coordonnées:', error);
     return [];
   }
 };

@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { CloudReportService } from '../services/cloudReportService';
 import { getCategoriesForPicker } from '../utils/categoryUtils';
+import Logger from '../utils/logger';
 import { CrossPlatformPicker } from './CrossPlatformPicker';
 import { LocationSelector } from './LocationSelector';
 
@@ -117,7 +118,7 @@ const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
         throw new Error('Impossible de créer le signalement');
       }
     } catch (error) {
-      console.error('Erreur création signalement:', error);
+      Logger.error('Erreur création signalement:', error);
       Alert.alert(
         'Erreur',
         'Impossible de créer le signalement. Vérifiez votre connexion et réessayez.',
