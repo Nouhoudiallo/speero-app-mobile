@@ -23,7 +23,6 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icons/icon-light.png"
-        
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -95,7 +94,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "3e4c31d6-0b4a-477c-8797-093dd0e6c674"
+        "projectId": "c520d37b-5105-4fdf-8a21-b0a72620ac47"
       }
     },
     "owner": "nouhou-code"

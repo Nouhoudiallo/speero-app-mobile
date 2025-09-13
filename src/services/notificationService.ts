@@ -1,8 +1,8 @@
-import Logger from '../utils/logger';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Alert } from 'react-native';
+import Logger from '../utils/logger';
 
 // Configuration des notifications
 Notifications.setNotificationHandler({
@@ -136,7 +136,7 @@ export class NotificationService {
         }
       }
 
-      // Programmer une notification de test
+      // Envoyer uniquement une notification de test immédiate
       await Notifications.scheduleNotificationAsync({
         content: {
           title: '🎉 Test réussi !',
@@ -146,21 +146,9 @@ export class NotificationService {
         trigger: null, // Notification immédiate
       });
 
-      // Programmer une seconde notification dans 3 secondes pour montrer les notifications programmées
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: '⏰ Notification programmée',
-          body: 'Ceci est une notification envoyée 3 secondes après le test.',
-          data: { type: 'scheduled_test' },
-        },
-        trigger: { 
-          seconds: 3 
-        } as Notifications.TimeIntervalTriggerInput,
-      });
-
       Alert.alert(
         'Test envoyé !',
-        'Vous devriez recevoir 2 notifications : une immédiate et une dans 3 secondes.'
+        'Vous devriez recevoir une notification de test immédiatement.'
       );
 
       return true;

@@ -3,7 +3,7 @@ import { FontAwesome } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import NotificationService from '../../src/services/notificationService';
 import PermissionManager from '../../src/utils/permissionManager';
 
 interface Settings {
@@ -248,14 +249,17 @@ export default function Settings() {
       <SettingItem
         icon="send"
         title="Test rapide"
-        description="Envoyer une notification de test simple"
+        description="Envoyer une notification de test immédiate"
         type="button"
         onPress={async () => {
           try {
-            await PermissionManager.scheduleTestNotification();
-            Alert.alert('Test envoyé', 'Une notification de test a été programmée.');
+            const success = await NotificationService.sendTestNotification();
+            if (!success) {
+              console.log('Test de notification échoué');
+            }
           } catch (error) {
-            Alert.alert('Erreur', 'Impossible d\'envoyer la notification de test. Vérifiez que vous utilisez un development build.');
+            console.error('Erreur lors du test de notification:', error);
+            Alert.alert('Erreur', 'Impossible d\'envoyer la notification de test.');
           }
         }}
       />
@@ -402,7 +406,7 @@ export default function Settings() {
             [
               {
                 text: 'Email',
-                onPress: () => Linking.openURL('mailto:support@speero.app'),
+                onPress: () => Linking.openURL('mailto:nouhouprodev@gmail.com'),
               },
               { text: 'Annuler', style: 'cancel' },
             ]
