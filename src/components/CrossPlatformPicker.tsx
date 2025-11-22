@@ -1,11 +1,13 @@
+import { Id } from '@/convex/_generated/dataModel';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
 interface PickerOption {
   label: string;
-  value: any;
+  value: Id<'report_categories'>;
   icon?: string;
+  description: string | undefined;
 }
 
 interface CrossPlatformPickerProps {
@@ -35,31 +37,7 @@ export const CrossPlatformPicker: React.FC<CrossPlatformPickerProps> = ({
     setModalVisible(false);
   };
 
-  // Utiliser un modal personnalisé sur toutes les plateformes pour plus de consistance
-  // if (Platform.OS === 'android') {
-  //   // Le Picker natif Android peut avoir des problèmes d'affichage dans certains builds
-  //   const { Picker } = require('@react-native-picker/picker');
-  //   return (
-  //     <View className="border border-gray-200 rounded-lg bg-white" style={style}>
-  //       <Picker
-  //         selectedValue={selectedValue}
-  //         onValueChange={onValueChange}
-  //         enabled={!disabled}
-  //         style={{ height: 50 }}
-  //       >
-  //         {options.map((option, index) => (
-  //           <Picker.Item
-  //             key={index}
-  //             label={option.label}
-  //             value={option.value}
-  //           />
-  //         ))}
-  //       </Picker>
-  //     </View>
-  //   );
-  // }
 
-  // Utiliser un Modal personnalisé sur toutes les plateformes pour une expérience consistante
   return (
     <>
       <TouchableOpacity

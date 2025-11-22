@@ -1,11 +1,11 @@
+import { api } from '@/convex/_generated/api'
 import { useUser } from '@clerk/clerk-expo'
+import { useQuery } from 'convex/react'
 import * as Location from 'expo-location'
-import { ChevronDown, ChevronUp, MapPin, Repeat2, Users } from 'lucide-react-native'
+import { ChevronDown, ChevronUp, MapPin, Users } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, Animated, Dimensions, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { WebView } from 'react-native-webview'
-import { useAllCloudReports } from '../../src/hooks/useCloudReports'
-import { useAppStore } from '../../src/store/appStore'
 import { getCategoryDisplayName } from '../../src/utils/categoryUtils'
 import { formatRelativeTime } from '../../src/utils/dateUtils'
 import { getWebViewProps } from '../../src/utils/platformUtils'
@@ -27,7 +27,6 @@ interface TrafficReport {
 
 export default function Carte() {
   const { user } = useUser()
-  const store = useAppStore()
   const [selectedReport, setSelectedReport] = useState<TrafficReport | null>(null)
   const [location, setLocation] = useState<Location.LocationObject | null>(null)
   const [isBottomSheetExpanded, setIsBottomSheetExpanded] = useState(false)
@@ -35,14 +34,14 @@ export default function Carte() {
   const [refreshTrigger, setRefreshTrigger] = useState(0) // Pour forcer la re-render
   const [confirmingReport, setConfirmingReport] = useState<string | null>(null) // Pour désactiver le bouton pendant la confirmation
   const screenHeight = Dimensions.get('window').height
-  
+  const repors = useQuery(api.report.GetAllReports)
   // Utiliser le hook pour récupérer TOUS les signalements (pour la carte)
-  const { 
-    reports: dbReports, 
-    loading: isLoading, 
-    refreshing: isRefreshing, 
-    refresh 
-  } = useAllCloudReports();
+  // const { 
+  //   reports: dbReports, 
+  //   loading: isLoading, 
+  //   refreshing: isRefreshing, 
+  //   refresh 
+  // } = useAllCloudReports();
 
   // Fonction pour convertir les signalements de la DB en format TrafficReport
   const convertToTrafficReports = (dbReports: any[]): TrafficReport[] => {
@@ -91,13 +90,7 @@ export default function Carte() {
     }
   };
 
-  // Convertir les signalements de la base de données
-  const realTrafficReports = convertToTrafficReports(dbReports);
-  console.log('Real traffic reports:', realTrafficReports.length);
 
-  // Pendant le chargement, ne pas afficher de signalements simulés
-  // Le refreshTrigger force la re-render après une confirmation
-  const trafficReports = isLoading ? [] : realTrafficReports;
 
   // Demander la permission de géolocalisation et centrer la carte
   useEffect(() => {
@@ -161,15 +154,15 @@ export default function Carte() {
     }
 
     // Trouver le signalement pour vérifier s'il a déjà été confirmé par l'utilisateur
-    const currentReport = trafficReports.find(r => r.id === reportId);
-    if (currentReport?.isConfirmedByUser) {
-      Alert.alert(
-        "Déjà confirmé",
-        "Vous avez déjà confirmé ce signalement.",
-        [{ text: "OK" }]
-      );
-      return;
-    }
+    const currentReport = repors?.find(r => r._id === reportId);
+    // if (currentReport?.isConfirmedByUser) {
+    //   Alert.alert(
+    //     "Déjà confirmé",
+    //     "Vous avez déjà confirmé ce signalement.",
+    //     [{ text: "OK" }]
+    //   );
+    //   return;
+    // }
 
     // Vérifier si une confirmation est déjà en cours
     if (confirmingReport === reportId) {
@@ -198,7 +191,7 @@ export default function Carte() {
               console.log('🔄 Début confirmation signalement:', reportId);
               
               // Utiliser le store qui gère tout le processus optimiste
-              await store.confirmReport(reportId);
+              // await store.confirmReport(reportId);
               
               Alert.alert(
                 "Merci !",
@@ -211,7 +204,7 @@ export default function Carte() {
               
               // Rafraîchir les données depuis le serveur pour obtenir les confirmations à jour
               console.log('🔄 Rafraîchissement des données après confirmation...');
-              await refresh();
+              // await refresh();
               
               // Forcer un re-render pour afficher les nouvelles données
               setRefreshTrigger(prev => prev + 1);
@@ -515,7 +508,7 @@ export default function Carte() {
         });
         
         // Données des signalements
-        const reports = ${JSON.stringify(trafficReports)};
+        const reports = ${JSON.stringify(repors)};
         
         // Fonction pour obtenir la couleur selon la sévérité
         function getSeverityColor(severity) {
@@ -608,33 +601,7 @@ export default function Carte() {
             <Text className="text-white text-2xl font-bold">Carte Trafic</Text>
             <View className="flex-row items-center">
               <Text className="text-blue-200 text-sm">Conakry en temps réel</Text>
-              {isRefreshing && (
-                <View className="flex-row items-center ml-3">
-                  <View className="w-2 h-2 bg-yellow-400 rounded-full mr-1 animate-pulse" />
-                  <Text className="text-yellow-200 text-xs">Sync...</Text>
-                </View>
-              )}
             </View>
-          </View>
-          <View className="flex-row space-x-3">
-            <TouchableOpacity
-              className="bg-white bg-opacity-20 p-3 rounded-full border border-white border-opacity-30"
-              style={{
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.2,
-                shadowRadius: 4,
-                elevation: 6
-              }}
-              onPress={refresh}
-              disabled={isLoading || isRefreshing}
-            >
-              {isLoading && !dbReports.length ? (
-                <ActivityIndicator size="small" color="white" />
-              ) : (
-                <Repeat2 color="blue" size={24} strokeWidth={2.5} />
-              )}
-            </TouchableOpacity>
           </View>
         </View>
       </View>
@@ -652,7 +619,7 @@ export default function Carte() {
         />
 
         {/* Overlay de chargement - seulement si pas de cache */}
-        {isLoading && dbReports.length === 0 && (
+        {repors && repors.length === 0 && (
           <View className="absolute inset-0 bg-white bg-opacity-80 flex items-center justify-center">
             <View className="bg-white rounded-2xl p-6 shadow-lg items-center">
               <ActivityIndicator size="large" color="#3B82F6" />
@@ -783,7 +750,7 @@ export default function Carte() {
               <Text className="text-gray-800 text-lg font-bold">Signalements récents</Text>
               <View className="bg-red-100 px-3 py-1 rounded-full">
                 <Text className="text-red-700 text-xs font-semibold">
-                  {trafficReports.length} actifs
+                  {repors && repors.length} actifs
                 </Text>
               </View>
             </View>
@@ -794,7 +761,7 @@ export default function Carte() {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 20 }}
           >
-            {isLoading && dbReports.length === 0 ? (
+            {repors && repors.length === 0 ? (
               // Affichage pendant le chargement initial (sans cache)
               <View className="flex-1 items-center justify-center py-10">
                 <ActivityIndicator size="large" color="#3B82F6" />
@@ -805,7 +772,7 @@ export default function Carte() {
                   Récupération depuis le store
                 </Text>
               </View>
-            ) : trafficReports.length === 0 ? (
+            ) : repors?.length === 0 ? (
               // Affichage quand aucun signalement
               <View className="flex-1 items-center justify-center py-10">
                 <Text className="text-gray-600 text-lg font-medium mb-2">
@@ -817,14 +784,16 @@ export default function Carte() {
               </View>
             ) : (
               // Affichage de la liste des signalements
-              trafficReports.map((report, index) => {
+              repors && repors.map((report, index) => {
                 const colors = getSeverityColor(report.severity)
                 return (
                   <TouchableOpacity
-                    key={report.id}
-                    className="mb-3 bg-gray-50 rounded-xl p-4 border border-gray-100 shadow-sm"
+                    key={report._id}
                     onPress={() => {
-                      setSelectedReport(report)
+                      // Convert raw report to TrafficReport before setting state
+                      const trafficReports = convertToTrafficReports(repors)
+                      const traffic = trafficReports.find(r => r.id === report._id)
+                      setSelectedReport(traffic || null)
                       setIsBottomSheetExpanded(false)
                       Animated.timing(bottomSheetHeight, {
                         toValue: 120,
@@ -840,10 +809,10 @@ export default function Carte() {
                           style={{ backgroundColor: colors.color }}
                         />
                         <Text className="font-bold text-gray-800 flex-1 text-base">
-                          {report.location}
+                          {report.title}
                         </Text>
                         <Text className="text-gray-500 text-xs">
-                          {report.time}
+                          {report.created_at}
                         </Text>
                       </View>
                     </View>
@@ -854,12 +823,12 @@ export default function Carte() {
                     
                     <View className="flex-row items-center justify-between">
                       <Text className="text-gray-500 text-xs">
-                        Signalé par {report.reportedBy}
+                        Signalé par Nouhou
                       </Text>
                       <View className="flex-row items-center bg-blue-50 px-2 py-1 rounded-full">
                         <Users size={12} color="#3B82F6" />
                         <Text className="text-blue-600 text-xs font-semibold ml-1">
-                          {report.votes} confirmations
+                          3 confirmations
                         </Text>
                       </View>
                     </View>

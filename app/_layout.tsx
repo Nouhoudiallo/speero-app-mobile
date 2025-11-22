@@ -1,18 +1,21 @@
-import { ClerkProvider } from "@clerk/clerk-expo";
-import { tokenCache } from "@clerk/clerk-expo/token-cache";
+import { api } from "@/convex/_generated/api";
+import ConvexClerkProvider from "@/src/provider/convex.provider";
+import { useAuth } from "@clerk/clerk-expo";
+import { useMutation } from "convex/react";
 import * as Linking from 'expo-linking';
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import "../global.css";
 import "../src/config/reanimated";
-import { useUserSync } from "../src/hooks/useUserSync";
+
 
 function AppContent() {
   // Hook pour synchroniser automatiquement l'utilisateur avec la base de données
   // (garder la logique originale qui fonctionnait pour l'APK)
-  useUserSync();
-
+  const creatUser = useMutation(api.users.storeUser)
+  const {isSignedIn, userId} = useAuth()
+const router = useRouter()
   // Gestion des deep links pour l'authentification
   useEffect(() => {
     const handleDeepLink = (url: string) => {
@@ -36,34 +39,39 @@ function AppContent() {
     return () => subscription?.remove();
   }, []);
 
+  useEffect(() => {
+    const syncUser = async () => {
+      await creatUser();
+
+      router.replace('/(tabs)');
+    }
+    if (isSignedIn) {
+      syncUser();
+    }
+  },[isSignedIn]);
+
   return (
     <>
       <Stack>
+        <Stack.Protected guard={userId ? true : false}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        </Stack.Protected>
+        {/* <Stack.Screen name="(auth)" options={{ headerShown: false }} /> */}
       </Stack>
     </>
   );
 }
 
 export default function RootLayout() {
-  const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
-  if (!publishableKey) {
-    throw new Error(
-      "Missing Publishable Key. Please set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY in your .env"
-    );
-  }
 
   return (
     <SafeAreaProvider>
-      <ClerkProvider 
-        tokenCache={tokenCache} 
-        publishableKey={publishableKey}
-        telemetry={false}
+      <ConvexClerkProvider 
+        
       >
         <AppContent />
-      </ClerkProvider>
+      </ConvexClerkProvider>
     </SafeAreaProvider>
   );
 }
