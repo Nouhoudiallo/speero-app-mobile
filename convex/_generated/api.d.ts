@@ -9,6 +9,7 @@
  */
 
 import type * as categories from "../categories.js";
+import type * as gamification from "../gamification.js";
 import type * as report from "../report.js";
 import type * as users from "../users.js";
 
@@ -28,6 +29,7 @@ import type {
  */
 declare const fullApi: ApiFromModules<{
   categories: typeof categories;
+  gamification: typeof gamification;
   report: typeof report;
   users: typeof users;
 }>;

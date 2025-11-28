@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
 import { Activity, CheckCircle, Clock, MapPin, Users } from 'lucide-react-native'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 
 
@@ -12,7 +12,8 @@ import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 export default function Page() {
 
   const router = useRouter()
-  const reports = useQuery(api.report.GetAllReports)
+  const reports = useQuery(api.report.GetAllReportsWithCounts)
+  const [confirmationCounts, setConfirmationCounts] = useState<Record<string, number>>({})
 
 console.log(reports);
 
@@ -38,6 +39,19 @@ const statsData = useMemo(() => {
 }, [reports]);
 
 
+
+  // Charger le nombre de confirmations pour chaque rapport
+  useEffect(() => {
+    if (!reports || reports.length === 0) return;
+    
+    const counts: Record<string, number> = {};
+    
+    for (const report of reports) {
+      counts[report._id] = report.confirmationCount || 0;
+    }
+    
+    setConfirmationCounts(counts);
+  }, [reports]);
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {
@@ -184,7 +198,17 @@ const statsData = useMemo(() => {
                   <TouchableOpacity 
                     key={traffic._id} 
                     className="border border-gray-100 rounded-xl p-4 mb-3 bg-gray-50"
-                    onPress={() => router.push('/carte')}
+                    onPress={() => router.push({
+                      pathname: '/report-detail',
+                      params: {
+                        reportId: traffic._id,
+                        latitude: traffic.latitude,
+                        longitude: traffic.longitude,
+                        title: traffic.title,
+                        description: traffic.description,
+                        severity: traffic.severity,
+                      }
+                    })}
                   >
                     <View className="flex-row justify-between items-start">
                       <View className="flex-1 mr-4">
@@ -225,7 +249,7 @@ const statsData = useMemo(() => {
                       <View className="items-center bg-blue-50 rounded-lg px-3 py-2">
                         <Users color="#3B82F6" size={16} />
                         <Text className="text-blue-600 text-sm font-bold mt-1">
-                          1
+                          {confirmationCounts[traffic._id] || 0}
                         </Text>
                         <Text className="text-blue-400 text-xs">conf.</Text>
                       </View>
@@ -238,7 +262,17 @@ const statsData = useMemo(() => {
                 <TouchableOpacity 
                   key={traffic._id} 
                   className="border border-gray-100 rounded-xl p-4 mb-3 bg-gray-50"
-                  onPress={() => router.push('/carte')}
+                  onPress={() => router.push({
+                    pathname: '/report-detail',
+                    params: {
+                      reportId: traffic._id,
+                      latitude: traffic.latitude,
+                      longitude: traffic.longitude,
+                      title: traffic.title,
+                      description: traffic.description,
+                      severity: traffic.severity,
+                    }
+                  })}
                 >
                   <View className="flex-row justify-between items-start">
                     <View className="flex-1 mr-4">
@@ -279,7 +313,7 @@ const statsData = useMemo(() => {
                     <View className="items-center bg-blue-50 rounded-lg px-3 py-2">
                       <Users color="#3B82F6" size={16} />
                       <Text className="text-blue-600 text-sm font-bold mt-1">
-                        1
+                        {confirmationCounts[traffic._id] || 0}
                       </Text>
                       <Text className="text-blue-400 text-xs">conf.</Text>
                     </View>

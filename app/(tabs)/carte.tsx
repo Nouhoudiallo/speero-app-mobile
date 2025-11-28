@@ -1,9 +1,9 @@
 import { api } from '@/convex/_generated/api'
 import { useUser } from '@clerk/clerk-expo'
-import { useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import * as Location from 'expo-location'
 import { ChevronDown, ChevronUp, MapPin, Users } from 'lucide-react-native'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Animated, Dimensions, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { getCategoryDisplayName } from '../../src/utils/categoryUtils'
@@ -23,6 +23,7 @@ interface TrafficReport {
     longitude: number
   }
   isConfirmedByUser?: boolean // Ajouter cette propriété
+  title : string
 }
 
 export default function Carte() {
@@ -30,116 +31,201 @@ export default function Carte() {
   const [selectedReport, setSelectedReport] = useState<TrafficReport | null>(null)
   const [location, setLocation] = useState<Location.LocationObject | null>(null)
   const [isBottomSheetExpanded, setIsBottomSheetExpanded] = useState(false)
-  const [bottomSheetHeight] = useState(new Animated.Value(120)) // Hauteur initiale
-  const [refreshTrigger, setRefreshTrigger] = useState(0) // Pour forcer la re-render
-  const [confirmingReport, setConfirmingReport] = useState<string | null>(null) // Pour désactiver le bouton pendant la confirmation
+  const [bottomSheetHeight] = useState(new Animated.Value(120))
+  const [refreshTrigger, setRefreshTrigger] = useState(0)
+  const [confirmingReport, setConfirmingReport] = useState<string | null>(null)
+  const [reportConfirmationCounts, setReportConfirmationCounts] = useState<Record<string, number>>({})
+  const [userConfirmedReports, setUserConfirmedReports] = useState<Set<string>>(new Set())
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(null)
   const screenHeight = Dimensions.get('window').height
-  const repors = useQuery(api.report.GetAllReports)
-  // Utiliser le hook pour récupérer TOUS les signalements (pour la carte)
-  // const { 
-  //   reports: dbReports, 
-  //   loading: isLoading, 
-  //   refreshing: isRefreshing, 
-  //   refresh 
-  // } = useAllCloudReports();
+  const repors = useQuery(api.report.GetAllReportsWithCounts)
+  const confirmReportMutation = useMutation(api.report.ConfirmReport)
+  const hasUserConfirmedQuery = useQuery(api.report.HasUserConfirmedReport, selectedReportId ? { report_id: selectedReportId as any } : 'skip')
+  const webViewRef = useRef<WebView>(null)
 
-  // Fonction pour convertir les signalements de la DB en format TrafficReport
+  // Mapper sévérité vers français
+  const mapSeverityToFrench = (severity: string): 'faible' | 'modéré' | 'élevé' => {
+    switch (severity) {
+      case 'low': return 'faible'
+      case 'medium': return 'modéré'
+      case 'high': case 'critical': return 'élevé'
+      default: return 'modéré'
+    }
+  }
+
+  // Convertir les signalements de la DB en format TrafficReport
   const convertToTrafficReports = (dbReports: any[]): TrafficReport[] => {
-    console.log('Converting DB reports:', dbReports.length, 'reports found');
+    console.log('Converting DB reports:', dbReports.length, 'reports found')
     
     return dbReports
-      .filter(report => report.latitude && report.longitude) // Maintenant on filtre car on a de vraies coordonnées
-      .map((report, index) => {
-        // Debug: Afficher la structure complète du report
-        console.log('🔍 Structure report complète:', JSON.stringify(report, null, 2));
+      .filter(report => report.latitude && report.longitude)
+      .map((report) => {
+        const confirmationCount = report.confirmationCount || 0
+        const isConfirmedByUser = report.is_confirmed_by_user || false
         
-                // UTILISER LE MÊME CHAMP QUE LA PAGE D'ACCUEIL
-        // Le champ confirmation_count vient directement de Supabase avec les bonnes valeurs
-        const confirmationCount = report.confirmation_count || 0;
-        const isConfirmedByUser = report.is_confirmed_by_user || false;
+        // Récupérer le nom d'utilisateur
+        let reportedByName = 'Utilisateur'
+        if (report.user) {
+          // Priorité 1: utiliser le nom complet (firstName + lastName)
+          if (report.user.firstName || report.user.lastName) {
+            reportedByName = `${report.user.firstName || ''} ${report.user.lastName || ''}`.trim()
+          }
+          // Priorité 2: utiliser le username s'il existe et que le nom complet n'existe pas
+          else if (report.user.username) {
+            reportedByName = report.user.username
+          }
+        }
         
-        console.log(`📊 Report ${report.id}: Confirmations=${confirmationCount}, isConfirmedByUser=${isConfirmedByUser}`);
-        
-        const trafficReport = {
-          id: report.id.toString(),
-          location: getCategoryDisplayName(report.category_id || report.type), // Utiliser le nom de catégorie comme localisation
+        return {
+          id: report._id || report.id?.toString() || '',
+          location: getCategoryDisplayName(report.category_id || report.type),
           severity: mapSeverityToFrench(report.severity),
           description: report.description,
-          time: formatRelativeTime(report.createdAt || report.created_at || ''),
-          reportedBy: report.user ? `${report.user.firstName || 'Utilisateur'} ${(report.user.lastName || '').charAt(0)}.` : 'Utilisateur',
-          votes: confirmationCount, // Utiliser les données directes du store
+          time: formatRelativeTime(report.created_at || ''),
+          reportedBy: reportedByName,
+          votes: confirmationCount,
           coordinates: {
             latitude: report.latitude,
             longitude: report.longitude
           },
-          isConfirmedByUser: isConfirmedByUser // Ajouter l'information de confirmation
-        };
-        
-        console.log(`✅ Report ${report.id}: ${report.title || report.description} at [${report.latitude}, ${report.longitude}] - Confirmations: ${confirmationCount}`);
-        
-        return trafficReport;
-      });
-  };
+          isConfirmedByUser: isConfirmedByUser,
+          title : report.title
+        }
+      })
+  }
 
-  const mapSeverityToFrench = (severity: string): 'faible' | 'modéré' | 'élevé' => {
-    switch (severity) {
-      case 'low': return 'faible';
-      case 'medium': return 'modéré';
-      case 'high': case 'critical': return 'élevé';
-      default: return 'modéré';
-    }
-  };
-
-
-
-  // Demander la permission de géolocalisation et centrer la carte
+  // Charger les confirmations de l'utilisateur pour chaque rapport
   useEffect(() => {
-    (async () => {
-      let { status } = await Location.requestForegroundPermissionsAsync()
-      if (status !== 'granted') {
-        Alert.alert(
-          'Permission requise',
-          'Nous avons besoin de votre localisation pour centrer la carte sur votre position actuelle.',
-          [
-            {
-              text: 'Paramètres',
-              onPress: () => Location.requestForegroundPermissionsAsync()
-            },
-            {
-              text: 'Continuer sans',
-              style: 'cancel'
-            }
-          ]
-        )
-        return
-      }
+    if (!user?.id || !repors || repors.length === 0) return;
+    
+    // Les confirmations sont tracées dans userConfirmedReports
+    // Rien à faire ici, c'est juste pour s'assurer que le useEffect se réexécute
+    console.log('Utilisateur confirmations mises à jour');
+  }, [user?.id, repors, userConfirmedReports]);
 
+  // Charger le statut de confirmation quand un rapport est sélectionné
+  useEffect(() => {
+    if (hasUserConfirmedQuery === true && selectedReportId) {
+      setUserConfirmedReports(prev => new Set([...prev, selectedReportId]))
+    }
+  }, [hasUserConfirmedQuery, selectedReportId]);
+
+  // Géolocalisation
+  useEffect(() => {
+    let isMounted = true
+    
+    const initLocation = async () => {
       try {
-        // Obtenir la position avec une précision élevée
-        let currentLocation = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High
-        })
-        setLocation(currentLocation)
-        console.log('Position utilisateur obtenue:', currentLocation.coords.latitude, currentLocation.coords.longitude)
+        const { status } = await Location.requestForegroundPermissionsAsync()
+        
+        if (status !== 'granted') {
+          console.log('Permission refusée, utilisant Conakry par défaut')
+          if (isMounted) {
+            setLocation({
+              coords: {
+                latitude: 9.5085,
+                longitude: -13.7122,
+                altitude: 0,
+                accuracy: 0,
+                altitudeAccuracy: 0,
+                heading: 0,
+                speed: 0,
+              },
+              timestamp: Date.now(),
+            })
+          }
+          return
+        }
+
+        try {
+          const currentLocation = await Promise.race([
+            Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Balanced,
+            }),
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error('Timeout')), 5000)
+            ),
+          ])
+          
+          if (isMounted) {
+            setLocation(currentLocation as any)
+            console.log('Position obtenue:', (currentLocation as any).coords.latitude)
+          }
+        } catch (err) {
+          console.log('Timeout géolocalisation, utilisant Conakry')
+          if (isMounted) {
+            setLocation({
+              coords: {
+                latitude: 9.5085,
+                longitude: -13.7122,
+                altitude: 0,
+                accuracy: 0,
+                altitudeAccuracy: 0,
+                heading: 0,
+                speed: 0,
+              },
+              timestamp: Date.now(),
+            })
+          }
+        }
       } catch (error) {
         console.error('Erreur géolocalisation:', error)
-        Alert.alert(
-          'Localisation indisponible',
-          'Impossible d\'obtenir votre position. La carte sera centrée sur Conakry.',
-          [{ text: 'OK' }]
-        )
+        if (isMounted) {
+          setLocation({
+            coords: {
+              latitude: 9.5085,
+              longitude: -13.7122,
+              altitude: 0,
+              accuracy: 0,
+              altitudeAccuracy: 0,
+              heading: 0,
+              speed: 0,
+            },
+            timestamp: Date.now(),
+          })
+        }
       }
-    })()
+    }
+
+    initLocation()
+    return () => {
+      isMounted = false
+    }
   }, [])
 
-  // Pas besoin d'appeler refetch manuellement car le hook useReports se charge déjà du chargement initial
+  // Loader en attente de position
+  if (!location) {
+    return (
+      <View className="flex-1 bg-gray-50 justify-center items-center">
+        <ActivityIndicator size="large" color="#3B82F6" />
+        <Text className="mt-4 text-gray-600">Chargement de la carte...</Text>
+      </View>
+    )
+  }
+
+  // Données converties
+  const trafficReports = repors ? convertToTrafficReports(repors) : []
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {
-      case "élevé": return { bg: "bg-red-500", border: "border-red-500", text: "text-red-600", color: "#DC2626" }
-      case "modéré": return { bg: "bg-yellow-500", border: "border-yellow-500", text: "text-yellow-600", color: "#D97706" }
-      case "faible": return { bg: "bg-green-500", border: "border-green-500", text: "text-green-600", color: "#16A34A" }
-      default: return { bg: "bg-gray-500", border: "border-gray-500", text: "text-gray-600", color: "#6B7280" }
+      case 'élevé': return { bg: 'bg-red-500', border: 'border-red-500', text: 'text-red-600', color: '#DC2626' }
+      case 'modéré': return { bg: 'bg-yellow-500', border: 'border-yellow-500', text: 'text-yellow-600', color: '#D97706' }
+      case 'faible': return { bg: 'bg-green-500', border: 'border-green-500', text: 'text-green-600', color: '#16A34A' }
+      default: return { bg: 'bg-gray-500', border: 'border-gray-500', text: 'text-gray-600', color: '#6B7280' }
+    }
+  }
+
+  // Centrer la carte sur la position de l'utilisateur
+  const centerOnUser = () => {
+    if (webViewRef.current && location) {
+      const lat = location.coords.latitude
+      const lng = location.coords.longitude
+      webViewRef.current.injectJavaScript(`
+        if (typeof map !== 'undefined') {
+          map.setView([${lat}, ${lng}], 19);
+          console.log('Carte centrée sur:', ${lat}, ${lng});
+        }
+      `)
     }
   }
 
@@ -153,16 +239,15 @@ export default function Carte() {
       return;
     }
 
-    // Trouver le signalement pour vérifier s'il a déjà été confirmé par l'utilisateur
-    const currentReport = repors?.find(r => r._id === reportId);
-    // if (currentReport?.isConfirmedByUser) {
-    //   Alert.alert(
-    //     "Déjà confirmé",
-    //     "Vous avez déjà confirmé ce signalement.",
-    //     [{ text: "OK" }]
-    //   );
-    //   return;
-    // }
+    // Vérifier si l'utilisateur a déjà confirmé ce signalement
+    if (userConfirmedReports.has(reportId)) {
+      Alert.alert(
+        "Déjà confirmé",
+        "Vous avez déjà confirmé ce signalement.",
+        [{ text: "OK" }]
+      );
+      return;
+    }
 
     // Vérifier si une confirmation est déjà en cours
     if (confirmingReport === reportId) {
@@ -190,8 +275,19 @@ export default function Carte() {
             try {
               console.log('🔄 Début confirmation signalement:', reportId);
               
-              // Utiliser le store qui gère tout le processus optimiste
-              // await store.confirmReport(reportId);
+              // Appeler la mutation Convex pour confirmer le signalement
+              await confirmReportMutation({
+                report_id: reportId as any
+              });
+              
+              // Mettre à jour l'état local pour refléter la confirmation
+              setUserConfirmedReports(prev => new Set([...prev, reportId]));
+              
+              // Incrémenter le nombre de confirmations
+              setReportConfirmationCounts(prev => ({
+                ...prev,
+                [reportId]: (prev[reportId] || 0) + 1
+              }));
               
               Alert.alert(
                 "Merci !",
@@ -201,22 +297,24 @@ export default function Carte() {
               
               // Fermer le popup
               setSelectedReport(null);
+              setSelectedReportId(null);
               
-              // Rafraîchir les données depuis le serveur pour obtenir les confirmations à jour
+              // Rafraîchir les données
               console.log('🔄 Rafraîchissement des données après confirmation...');
-              // await refresh();
-              
-              // Forcer un re-render pour afficher les nouvelles données
               setRefreshTrigger(prev => prev + 1);
               
-              console.log('✅ Confirmation terminée avec succès et données rafraîchies');
+              console.log('✅ Confirmation terminée avec succès');
               
-            } catch (error) {
+            } catch (error: any) {
               console.error('Erreur lors de la confirmation:', error);
+              
+              const errorMessage = error?.message?.includes('already confirmed') 
+                ? "Vous avez déjà confirmé ce signalement."
+                : "Une erreur s'est produite. Vérifiez votre connexion et réessayez.";
               
               Alert.alert(
                 "Erreur",
-                "Une erreur s'est produite. Vérifiez votre connexion et réessayez.",
+                errorMessage,
                 [{ text: "OK" }]
               );
             } finally {
@@ -241,8 +339,9 @@ export default function Carte() {
     setIsBottomSheetExpanded(!isBottomSheetExpanded)
   }
 
+
   // HTML pour la carte Leaflet avec vue satellite et rotation
-  const mapHTML = `
+const mapHTML = `
     <!DOCTYPE html>
     <html>
     <head>
@@ -380,19 +479,11 @@ export default function Carte() {
         let map, mapContainer;
         
         // Initialiser la carte centrée sur la position utilisateur ou Conakry par défaut
-        ${location ? `
         map = L.map('map', {
           center: [${location.coords.latitude}, ${location.coords.longitude}],
-          zoom: 16,
-          zoomControl: false
+          zoom: 20,
+          zoomControl: true
         });
-        ` : `
-        map = L.map('map', {
-          center: [9.5085, -13.7122],
-          zoom: 13,
-          zoomControl: false
-        });
-        `}
         
         mapContainer = map.getContainer();
         
@@ -424,21 +515,20 @@ export default function Carte() {
         }).addTo(map);
         
         // Ajouter un bouton de géolocalisation
-        const locationButton = L.control({ position: 'bottomleft' });
+        const locationButton = L.control({ position: 'bottomright' });
         locationButton.onAdd = function(map) {
           const div = L.DomUtil.create('div', 'location-control');
-          div.innerHTML = '<button onclick="centerOnUser()" title="Centrer sur ma position" style="width: 34px; height: 34px; background: white; border: 2px solid #ccc; border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 16px; margin-bottom: 5px; box-shadow: 0 1px 5px rgba(0,0,0,0.1);">📍</button>';
+          div.style.background = 'none';
+          div.style.border = 'none';
+          div.style.margin = '10px';
+          div.innerHTML = '<button onclick="centerOnUser()" title="Centrer sur ma position" style="width: 45px; height: 45px; background: white; border: 2px solid #3B82F6; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.25); transition: all 0.2s;"><span style="line-height: 1;">📍</span></button>';
           return div;
         };
         locationButton.addTo(map);
         
         // Fonction pour centrer sur l'utilisateur
         function centerOnUser() {
-          ${location ? `
-          map.setView([${location.coords.latitude}, ${location.coords.longitude}], 16);
-          ` : `
-          alert('Position non disponible');
-          `}
+          map.setView([${location.coords.latitude}, ${location.coords.longitude}], 19);
         }
         
         // Fonctions de rotation
@@ -492,9 +582,9 @@ export default function Carte() {
             const angleDiff = currentAngle - startAngle;
             currentRotation = startRotation + angleDiff;
             
-            if (currentRotation >= 360) currentRotation -= 360;
-            if (currentRotation < 0) currentRotation += 360;
-            
+            //if (currentRotation >= 360) currentRotation -= 360;
+            //if (currentRotation < 0) currentRotation += 360;
+             currentRotation = (currentRotation + 360) % 360;
             mapContainer.style.transform = 'rotate(' + currentRotation + 'deg)';
             updateCompass();
             e.preventDefault();
@@ -508,7 +598,7 @@ export default function Carte() {
         });
         
         // Données des signalements
-        const reports = ${JSON.stringify(repors)};
+        const reports = ${JSON.stringify(trafficReports)};
         
         // Fonction pour obtenir la couleur selon la sévérité
         function getSeverityColor(severity) {
@@ -554,14 +644,16 @@ export default function Carte() {
         // Ajouter position utilisateur si disponible
         ${location ? `
         const userIcon = L.divIcon({
-          html: '<div style="background: #3B82F6; border: 3px solid white; width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 2px 6px rgba(0,0,0,0.3);"></div>',
-          iconSize: [22, 22],
-          iconAnchor: [11, 11]
+          html: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="60" viewBox="0 0 50 60" style="filter: drop-shadow(0 3px 8px rgba(239, 68, 68, 0.5)) drop-shadow(0 1px 3px rgba(0,0,0,0.4));"><defs><linearGradient id="redGradient" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" style="stop-color:#FF5555;stop-opacity:1" /><stop offset="100%" style="stop-color:#EF4444;stop-opacity:1" /></linearGradient></defs><path d="M 25 2 C 13 2 5 10 5 22 C 5 35 25 58 25 58 C 25 58 45 35 45 22 C 45 10 37 2 25 2 Z" fill="url(#redGradient)" stroke="#DC2626" stroke-width="1.5"/><circle cx="25" cy="20" r="6" fill="white" opacity="0.9"/><circle cx="25" cy="20" r="3.5" fill="#EF4444"/></svg>',
+          iconSize: [50, 60],
+          iconAnchor: [25, 60],
+          popupAnchor: [0, -60],
+          className: 'user-location-icon'
         });
         
         L.marker([${location.coords.latitude}, ${location.coords.longitude}], {icon: userIcon})
           .addTo(map)
-          .bindPopup('<div style="font-family: system-ui; text-align: center;"><strong style="color: #3B82F6;">📍 Votre position</strong></div>')
+          .bindPopup('<div style="font-family: system-ui; text-align: center; padding: 10px; background: linear-gradient(135deg, #EF4444 0%, #dc2626 100%); border-radius: 8px; color: white;"><strong style="font-size: 15px;">📍 Vous êtes ici</strong></div>')
           .openPopup();
         ` : ''}
         
@@ -573,7 +665,7 @@ export default function Carte() {
           ${location ? `
           const instructionPopup = L.popup()
             .setLatLng([${location.coords.latitude}, ${location.coords.longitude}])
-            .setContent('<div style="font-family: system-ui; text-align: center; padding: 5px;"><strong>� Vous êtes ici</strong><br>La carte a été centrée sur votre position<br><br><strong>�💡 Astuce</strong><br>Utilisez deux doigts pour faire pivoter la carte</div>')
+            .setContent('<div style="font-family: system-ui; text-align: center; padding: 5px;"><strong>📍 Vous êtes ici</strong><br>La carte a été centrée sur votre position<br><br><strong>💡 Astuce</strong><br>Utilisez deux doigts pour faire pivoter la carte</div>')
             .openOn(map);
             
           setTimeout(() => map.closePopup(instructionPopup), 4000);
@@ -589,8 +681,7 @@ export default function Carte() {
       </script>
     </body>
     </html>
-  `
-
+`;
   return (
     <View className="flex-1 bg-gray-50">
       {/* Header */}
@@ -607,8 +698,9 @@ export default function Carte() {
       </View>
 
       {/* Carte WebView avec OpenStreetMap */}
-      <View className="flex-1">
+      <View className="flex-1 relative">
         <WebView
+          ref={webViewRef}
           source={{ html: mapHTML }}
           style={{ flex: 1 }}
           {...getWebViewProps()}
@@ -617,6 +709,15 @@ export default function Carte() {
             console.error('WebView error: ', nativeEvent);
           }}
         />
+
+        {/* Bouton centrer sur position utilisateur */}
+        <TouchableOpacity 
+          className="absolute right-3 bg-white rounded-lg p-3 shadow-lg border-2 border-blue-600"
+          style={{ bottom: 120 }}
+          onPress={centerOnUser}
+        >
+          <Text className="text-2xl">📍</Text>
+        </TouchableOpacity>
 
         {/* Overlay de chargement - seulement si pas de cache */}
         {repors && repors.length === 0 && (
@@ -641,11 +742,14 @@ export default function Carte() {
                 <View className="flex-row items-center mb-3">
                   <MapPin color="#3B82F6" size={20} />
                   <Text className="text-gray-800 font-bold text-lg ml-2 flex-1">
-                    {selectedReport.location}
+                    {selectedReport.title}
                   </Text>
                   <TouchableOpacity
                     className="ml-2 p-2"
-                    onPress={() => setSelectedReport(null)}
+                    onPress={() => {
+                      setSelectedReport(null);
+                      setSelectedReportId(null);
+                    }}
                   >
                     <Text className="text-gray-400 text-lg">✕</Text>
                   </TouchableOpacity>
@@ -673,46 +777,68 @@ export default function Carte() {
                   <View className="flex-row items-center bg-blue-50 px-3 py-1 rounded-full">
                     <Users color="#3B82F6" size={14} />
                     <Text className="text-blue-600 text-xs font-semibold ml-1">
-                      {selectedReport.votes} confirmations
+                      {selectedReport.votes} confirmation{selectedReport.votes !== 1 ? 's' : ''}
                     </Text>
                   </View>
                 </View>
                 
-                <View className="flex-row space-x-3">
+                <View className="flex-row gap-2">
+                  {/* Bouton Confirmer */}
                   <TouchableOpacity
                     className={`flex-1 py-3 px-4 rounded-xl flex-row items-center justify-center ${
-                      user?.id && (selectedReport.isConfirmedByUser || confirmingReport === selectedReport.id)
-                        ? 'bg-gray-100 opacity-60'
+                      userConfirmedReports.has(selectedReport.id) || confirmingReport === selectedReport.id
+                        ? 'bg-gray-100 opacity-50'
                         : 'bg-green-500'
                     }`}
                     onPress={() => confirmReport(selectedReport.id)}
-                    disabled={user?.id ? (selectedReport.isConfirmedByUser || confirmingReport === selectedReport.id) : false}
+                    disabled={userConfirmedReports.has(selectedReport.id) || confirmingReport === selectedReport.id}
                   >
                     <Users 
                       color={
-                        user?.id && (selectedReport.isConfirmedByUser || confirmingReport === selectedReport.id)
+                        userConfirmedReports.has(selectedReport.id) || confirmingReport === selectedReport.id
                           ? '#9CA3AF'
                           : 'white'
                       } 
                       size={16} 
                     />
                     <Text className={`font-semibold ml-2 ${
-                      user?.id && (selectedReport.isConfirmedByUser || confirmingReport === selectedReport.id)
+                      userConfirmedReports.has(selectedReport.id) || confirmingReport === selectedReport.id
                         ? 'text-gray-500'
                         : 'text-white'
                     }`}>
-                      {user?.id && selectedReport.isConfirmedByUser
-                        ? 'Déjà confirmé'
+                      {userConfirmedReports.has(selectedReport.id)
+                        ? 'Confirmé ✓'
                         : confirmingReport === selectedReport.id
-                          ? 'Confirmation...'
+                          ? 'En cours...'
                           : 'Confirmer'
                       }
                     </Text>
                   </TouchableOpacity>
                   
+                  {/* Bouton Voir sur la carte */}
+                  <TouchableOpacity
+                    className="flex-1 bg-blue-500 py-3 px-4 rounded-xl flex-row items-center justify-center"
+                    onPress={() => {
+                      if (webViewRef.current) {
+                        const jsCode = `map.setView([${selectedReport.coordinates.latitude}, ${selectedReport.coordinates.longitude}], 18);`;
+                        console.log('Executing JS (Voir button):', jsCode);
+                        webViewRef.current.injectJavaScript(jsCode);
+                      }
+                      setSelectedReport(null);
+                      setSelectedReportId(null);
+                    }}
+                  >
+                    <MapPin color="white" size={16} />
+                    <Text className="text-white font-semibold ml-2">Voir</Text>
+                  </TouchableOpacity>
+                  
+                  {/* Bouton Fermer */}
                   <TouchableOpacity
                     className="flex-1 bg-gray-100 py-3 px-4 rounded-xl flex-row items-center justify-center"
-                    onPress={() => setSelectedReport(null)}
+                    onPress={() => {
+                      setSelectedReport(null);
+                      setSelectedReportId(null);
+                    }}
                   >
                     <Text className="text-gray-600 font-semibold">Fermer</Text>
                   </TouchableOpacity>
@@ -786,6 +912,10 @@ export default function Carte() {
               // Affichage de la liste des signalements
               repors && repors.map((report, index) => {
                 const colors = getSeverityColor(report.severity)
+                const severityLabel = report.severity === 'high' ? 'Élevée' : report.severity === 'medium' ? 'Modérée' : 'Faible'
+                const severityBgColor = report.severity === 'high' ? '#FEE2E2' : report.severity === 'medium' ? '#FEF3C7' : '#DCFCE7'
+                const severityTextColor = report.severity === 'high' ? '#991B1B' : report.severity === 'medium' ? '#92400E' : '#166534'
+                
                 return (
                   <TouchableOpacity
                     key={report._id}
@@ -793,43 +923,79 @@ export default function Carte() {
                       // Convert raw report to TrafficReport before setting state
                       const trafficReports = convertToTrafficReports(repors)
                       const traffic = trafficReports.find(r => r.id === report._id)
-                      setSelectedReport(traffic || null)
+                      
+                      // Réduire complètement le bottom sheet
                       setIsBottomSheetExpanded(false)
                       Animated.timing(bottomSheetHeight, {
                         toValue: 120,
                         duration: 300,
                         useNativeDriver: false,
                       }).start()
+                      
+                      // Centrer la carte sur les coordonnées du signalement avec un délai
+                      if (webViewRef.current && traffic) {
+                        // Délai pour laisser le temps au bottom sheet de se réduire
+                        setTimeout(() => {
+                          const jsCode = `map.setView([${traffic.coordinates.latitude}, ${traffic.coordinates.longitude}], 18);`;
+                          console.log('Executing JS:', jsCode);
+                          webViewRef.current?.injectJavaScript(jsCode);
+                        }, 100);
+                      }
+                      
+                      // Afficher le popup après le centrage
+                      setTimeout(() => {
+                        setSelectedReport(traffic || null);
+                        if (traffic) setSelectedReportId(traffic.id);
+                      }, 150);
                     }}
+                    activeOpacity={0.7}
                   >
-                    <View className="flex-row items-center justify-between mb-3">
-                      <View className="flex-row items-center flex-1">
-                        <View 
-                          className="w-4 h-4 rounded-full mr-3"
-                          style={{ backgroundColor: colors.color }}
-                        />
-                        <Text className="font-bold text-gray-800 flex-1 text-base">
-                          {report.title}
-                        </Text>
-                        <Text className="text-gray-500 text-xs">
-                          {report.created_at}
+                    <View className="bg-white rounded-2xl p-4 mb-4 border border-gray-100" style={{ borderColor: colors.color, borderLeftWidth: 4 }}>
+                      {/* En-tête avec titre et sévérité */}
+                      <View className="flex-row items-start justify-between mb-3">
+                        <View className="flex-1 mr-3">
+                          <Text className="font-bold text-gray-900 text-base mb-1" numberOfLines={2}>
+                            {report.title}
+                          </Text>
+                          <Text className="text-gray-500 text-xs">
+                            {report.created_at}
+                          </Text>
+                        </View>
+                        <View style={{ backgroundColor: severityBgColor }} className="px-3 py-1 rounded-lg">
+                          <Text style={{ color: severityTextColor }} className="text-xs font-bold">
+                            {severityLabel}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Description */}
+                      <View className="mb-3 bg-gray-50 rounded-lg p-2.5">
+                        <Text className="text-gray-700 text-sm leading-5" numberOfLines={3}>
+                          {report.description}
                         </Text>
                       </View>
-                    </View>
-                    
-                    <Text className="text-gray-600 text-sm mb-3 leading-5">
-                      {report.description}
-                    </Text>
-                    
-                    <View className="flex-row items-center justify-between">
-                      <Text className="text-gray-500 text-xs">
-                        Signalé par Nouhou
-                      </Text>
-                      <View className="flex-row items-center bg-blue-50 px-2 py-1 rounded-full">
-                        <Users size={12} color="#3B82F6" />
-                        <Text className="text-blue-600 text-xs font-semibold ml-1">
-                          3 confirmations
-                        </Text>
+
+                      {/* Pied de page avec infos */}
+                      <View className="flex-row items-center justify-between pt-3 border-t border-gray-100">
+                        <View className="flex-row items-center flex-1">
+                          <View 
+                            className="w-6 h-6 rounded-full mr-2"
+                            style={{ backgroundColor: colors.color }}
+                          />
+                          <Text className="text-gray-600 text-xs">
+                            Signalé par {
+                              report.user?.firstName || report.user?.lastName
+                                ? `${report.user?.firstName || ''} ${report.user?.lastName || ''}`.trim()
+                                : report.user?.username || 'Utilisateur'
+                            }
+                          </Text>
+                        </View>
+                        <View style={{ backgroundColor: colors.color + '15' }} className="flex-row items-center px-3 py-1.5 rounded-full">
+                          <Users size={14} color={colors.color} />
+                          <Text style={{ color: colors.color }} className="font-bold text-xs ml-1.5">
+                            {report.confirmationCount || 0}
+                          </Text>
+                        </View>
                       </View>
                     </View>
                   </TouchableOpacity>

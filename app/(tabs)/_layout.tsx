@@ -48,7 +48,7 @@ const handleCompleteOnboarding = async () => {
         tabBarActiveTintColor: '#3B82F6',
         tabBarInactiveTintColor: '#9CA3AF',
         tabBarStyle: {
-          position: 'relative',
+          // position: 'relative',
           backgroundColor: '#FFFFFF',
           borderTopWidth: 1,
           borderTopColor: '#E5E7EB',

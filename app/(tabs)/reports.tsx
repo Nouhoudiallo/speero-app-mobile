@@ -1,4 +1,5 @@
 import { api } from '@/convex/_generated/api';
+import { Id } from '@/convex/_generated/dataModel';
 import { useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from 'convex/react';
@@ -19,7 +20,6 @@ export default function Reports() {
     const categories = useQuery(api.categories.getCategories);
   const reports = useQuery(api.report.GetReportsByUser)
 
-
   const handleReportCreated = async (reportId: string) => {
     setShowCreateForm(false);
     Alert.alert(
@@ -28,6 +28,12 @@ export default function Reports() {
       [{ text: 'OK' }]
     );
   };
+
+  const getCategoriesName = (id: Id<'report_categories'>) => {
+    const cate = categories?.find(cat => cat.value === id) || null
+    if(!cate) return id
+    return cate.label
+  }
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -161,83 +167,82 @@ export default function Reports() {
         </View>
 
         {/* Liste des signalements */}
-        <View className="px-6">
-          <Text className="text-lg font-bold text-gray-900 mb-4">
-            Mes signalements récents
+        <View className="px-3">
+  <Text className="text-lg font-bold text-gray-900 mb-4">
+    Mes signalements récents
+  </Text>
+
+  {!reports ? (
+    <Card className="p-6 items-center shadow-lg rounded-lg">
+      <Text className="text-gray-500">Chargement...</Text>
+    </Card>
+  ) : reports.length === 0 ? (
+    <Card className="p-6 items-center shadow-lg rounded-lg">
+      <Ionicons name="document-outline" size={48} color="#9CA3AF" />
+      <Text className="text-gray-500 text-lg font-medium mt-3">
+        Aucun signalement
+      </Text>
+      <Text className="text-gray-400 text-center mt-2">
+        Créez votre premier signalement pour contribuer à la sécurité routière
+      </Text>
+    </Card>
+  ) : (
+    <View className="space-y-3 gap-3">
+      {reports.map((report) => (
+        <Card key={report._id} className="p-4 shadow-sm rounded-lg border border-gray-200">
+          <View className="flex-row items-start justify-between mb-3">
+            <View className="flex-1">
+              <Text className="text-gray-900 font-semibold text-base mb-1">
+                {getCategoriesName(report.category_id as Id<'report_categories'>)}
+              </Text>
+              <Text className="text-gray-600 text-sm">
+                Signalement • 0 confirmations
+              </Text>
+            </View>
+            <View className="flex-row items-center ml-3">
+              <Text className="text-sm mr-2">
+                {getPriorityIcon('medium')}
+              </Text>
+              <View 
+                className="px-3 py-1 rounded-full"
+                style={{ backgroundColor: getStatusColor(report.status) + '20' }}
+              >
+                <Text 
+                  className="text-xs font-semibold"
+                  style={{ color: getStatusColor(report.status) }}
+                >
+                  {getStatusLabel(report.status)}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <Text className="text-gray-700 text-sm mb-3" numberOfLines={2}>
+            {report.description}
           </Text>
 
-          {/* État de chargement intelligent */}
-          {!reports ? (
-            <Card className="p-6 items-center">
-              <Text className="text-gray-500">Chargement...</Text>
-            </Card>
-          ) :  reports && reports.length === 0 ? (
-            <Card className="p-6 items-center">
-              <Ionicons name="document-outline" size={48} color="#9CA3AF" />
-              <Text className="text-gray-500 text-lg font-medium mt-3">
-                Aucun signalement
-              </Text>
-              <Text className="text-gray-400 text-center mt-2">
-                Créez votre premier signalement pour contribuer à la sécurité routière
-              </Text>
-            </Card>
-          ) : (
-            <View className="space-y-3">
-              {reports && reports.map((report) => (
-                <Card key={report._id} className="p-4">
-                  <View className="flex-row items-start justify-between mb-3">
-                    <View className="flex-1">
-                      <Text className="text-gray-900 font-semibold text-base mb-1">
-                        {getCategoryDisplayName(report.category_id)}
-                      </Text>
-                      <Text className="text-gray-600 text-sm">
-                        Signalement • 0 confirmations
-                      </Text>
-                    </View>
-                    <View className="flex-row items-center ml-3">
-                      <Text className="text-sm mr-2">
-                        {getPriorityIcon('medium')}
-                      </Text>
-                      <View 
-                        className="px-3 py-1 rounded-full"
-                        style={{ backgroundColor: getStatusColor(report.status) + '20' }}
-                      >
-                        <Text 
-                          className="text-xs font-semibold"
-                          style={{ color: getStatusColor(report.status) }}
-                        >
-                          {getStatusLabel(report.status)}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <Text className="text-gray-700 text-sm mb-3" numberOfLines={2}>
-                    {report.description}
-                  </Text>
-
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-gray-500 text-xs">
-                      {formatDate(report.created_at, 'short')}
-                    </Text>
-                    <TouchableOpacity
-                      onPress={() => {
-                        Alert.alert(
-                          'Détails du signalement',
-                          `ID: ${report._id}\nStatut: ${getStatusLabel(report.status)}\nCatégorie: ${getCategoryDisplayName(report.category_id)}\nCréé le: ${formatDate(report.created_at, 'datetime')}\nConfirmations: 2 \n\nDescription:\n${report.description}`
-                        );
-                      }}
-                      className="flex-row items-center"
-                    >
-                      <Text className="text-blue-600 text-xs mr-1">Voir plus</Text>
-                      <Ionicons name="chevron-forward" size={12} color="#3B82F6" />
-                    </TouchableOpacity>
-                  </View>
-                </Card>
-              ))}
-            </View>
-          )}
-        </View>
+          <View className="flex-row items-center justify-between">
+            <Text className="text-gray-500 text-xs">
+              {formatDate(report.created_at, 'short')}
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                Alert.alert(
+                  'Détails du signalement',
+                  `ID: ${report._id}\nStatut: ${getStatusLabel(report.status)}\nCatégorie: ${getCategoryDisplayName(report.category_id)}\nCréé le: ${formatDate(report.created_at, 'datetime')}\nConfirmations: 2 \n\nDescription:\n${report.description}`
+                );
+              }}
+              className="flex-row items-center"
+            >
+              <Text className="text-blue-600 text-xs mr-1">Voir plus</Text>
+              <Ionicons name="chevron-forward" size={12} color="#3B82F6" />
+            </TouchableOpacity>
+          </View>
+        </Card>
+      ))}
+    </View>
+  )}
+</View>
 
         <View className="h-8" />
       </ScrollView>

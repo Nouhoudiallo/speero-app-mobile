@@ -93,6 +93,10 @@ export const getCategoryById = (categoryId: string): ReportCategory | null => {
   return REPORT_CATEGORIES.find(cat => cat.id === categoryId) || null;
 };
 
+
+
+
+
 /**
  * Obtenir le nom complet d'une catégorie (avec emoji)
  */
