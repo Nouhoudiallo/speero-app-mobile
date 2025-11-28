@@ -1,60 +1,42 @@
+import { api } from '@/convex/_generated/api';
 import { useAuth } from '@clerk/clerk-expo';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { useMutation, useQuery } from 'convex/react';
 import { Redirect, Tabs } from 'expo-router';
-import React from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
-import { AppLoadingScreen } from '../../src/components/AppLoadingScreen';
+import { View } from 'react-native';
 import OnboardingScreen from '../../src/components/OnboardingScreen';
-import { useAppInitialization } from '../../src/hooks/useAppInitialization';
-import { useOnboarding } from '../../src/hooks/useOnboarding';
 
 export default function TabLayout() {
   const { isSignedIn } = useAuth();
-  const { shouldShowOnboarding, isChecking, completeOnboarding } = useOnboarding();
+    const currentUser = useQuery(api.users.currentUser)
+    const updateOnboardingStatus = useMutation(api.users.updateOnboardingStatus);
   
-  // Initialisation des données SEULEMENT après authentification
-  const { isInitializing, isReady, initError } = useAppInitialization();
-
-  console.log('🔍 TabLayout - isSignedIn:', isSignedIn, 'isChecking:', isChecking, 'shouldShowOnboarding:', shouldShowOnboarding, 'isInitializing:', isInitializing, 'isReady:', isReady);
+const handleCompleteOnboarding = async () => {
+    if (currentUser?.has_completed_onboarding === true) return;
+    try {
+      console.log('✅ Finalisation de l\'onboarding...');
+      if(currentUser?.has_completed_onboarding === false){
+      await updateOnboardingStatus({
+        hasCompletedOnboarding: true,
+      });
+    }
+    } catch (error) {
+      console.error('❌ Erreur lors de la finalisation de l\'onboarding:', error);
+    }
+  };
 
   if (!isSignedIn) {
     return <Redirect href={"/sign-in"} />;
   }
 
-  // Afficher l'écran de chargement pendant l'initialisation des données
-  if (isInitializing || !isReady) {
-    console.log('⏳ Initialisation des données...');
-    return (
-      <AppLoadingScreen 
-        message="Chargement de vos données..." 
-      />
-    );
-  }
+ 
 
-  // Afficher l'erreur d'initialisation si nécessaire
-  if (initError) {
-    return (
-      <AppLoadingScreen 
-        message={`Erreur: ${initError}`}
-      />
-    );
-  }
 
-  // Affichage du loader pendant la vérification du statut d'onboarding
-  if (isChecking) {
-    console.log('⏳ Vérification du statut d\'onboarding...');
-    return (
-      <View className="flex-1 items-center justify-center bg-white">
-        <ActivityIndicator size="large" color="#3B82F6" />
-        <Text className="text-gray-600 mt-4">Finalisation...</Text>
-      </View>
-    );
-  }
 
   // Affichage de l'onboarding si nécessaire
-  if (shouldShowOnboarding) {
+  if (currentUser?.has_completed_onboarding === false) {
     console.log('🎯 Affichage de l\'onboarding...');
-    return <OnboardingScreen onComplete={completeOnboarding} />;
+    return <OnboardingScreen onComplete={handleCompleteOnboarding} />;
   }
 
   console.log('📱 Affichage de l\'application principale...');
@@ -66,6 +48,7 @@ export default function TabLayout() {
         tabBarActiveTintColor: '#3B82F6',
         tabBarInactiveTintColor: '#9CA3AF',
         tabBarStyle: {
+          // position: 'relative',
           backgroundColor: '#FFFFFF',
           borderTopWidth: 1,
           borderTopColor: '#E5E7EB',
@@ -87,6 +70,7 @@ export default function TabLayout() {
           marginTop: 5,
         },
         headerShown: false,
+        tabBarShowLabel: false
       }}
     >
       <Tabs.Screen
@@ -115,7 +99,7 @@ export default function TabLayout() {
           ),
         }}
       />
-      <Tabs.Screen
+      {/* <Tabs.Screen
         name="reports"
         options={{
           title: 'Signalements',
@@ -127,7 +111,45 @@ export default function TabLayout() {
             />
           ),
         }}
-      />
+      /> */}
+
+<Tabs.Screen
+  name="reports"
+  options={{
+    title: "Signalements",
+    tabBarIcon: ({ focused }) => (
+      <View
+        style={{
+          position: "absolute",
+          top: -22,                     // remonte exactement au bon niveau
+          width: 58,
+          height: 58,
+          borderRadius: 58 / 2,         // cercle parfait
+          backgroundColor: focused ? "#DC2626" : "#EF4444", // rouge propre
+          justifyContent: "center",
+          alignItems: "center",
+          shadowColor: "#000",
+          shadowOpacity: 0.25,
+          shadowRadius: 6,
+          shadowOffset: { width: 0, height: 3 },
+          elevation: 6,                 // ombre Android
+        }}
+      >
+        <FontAwesome
+          name="warning"
+          size={28}
+          color="#FFF"                  // icône bien visible
+        />
+      </View>
+    ),
+  }}
+/>
+
+
+
+
+
+
       <Tabs.Screen
       name='profile'
       options={{

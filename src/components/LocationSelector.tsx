@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import * as Location from 'expo-location';
+import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import Logger from '../utils/logger';
+import { getWebViewProps } from '../utils/platformUtils';
 
 interface LocationSelectorProps {
   visible: boolean;
@@ -17,6 +19,7 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
   initialLocation = { latitude: 9.5085, longitude: -13.7122 } // Centre de Conakry par défaut
 }) => {
   const [selectedLocation, setSelectedLocation] = useState<{ latitude: number; longitude: number; address?: string } | null>(null);
+  const [location, setLocation] = useState<Location.LocationObject | null>(null)
 
   const handleConfirm = () => {
     if (selectedLocation) {
@@ -27,6 +30,50 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
     }
   };
 
+  
+
+    // Demander la permission de géolocalisation et centrer la carte
+    useEffect(() => {
+      (async () => {
+        let { status } = await Location.requestForegroundPermissionsAsync()
+        if (status !== 'granted') {
+          Alert.alert(
+            'Permission requise',
+            'Nous avons besoin de votre localisation pour centrer la carte sur votre position actuelle.',
+            [
+              {
+                text: 'Paramètres',
+                onPress: () => Location.requestForegroundPermissionsAsync()
+              },
+              {
+                text: 'Continuer sans',
+                style: 'cancel'
+              }
+            ]
+          )
+          return
+        }
+  
+        try {
+          // Obtenir la position avec une précision élevée
+          let currentLocation = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.High
+          })
+          setLocation(currentLocation)
+          console.log('Position utilisateur obtenue:', currentLocation.coords.latitude, currentLocation.coords.longitude)
+        } catch (error) {
+          console.error('Erreur géolocalisation:', error)
+          Alert.alert(
+            'Localisation indisponible',
+            'Impossible d\'obtenir votre position. La carte sera centrée sur Conakry.',
+            [{ text: 'OK' }]
+          )
+        }
+      })()
+    }, [])
+if(!location){
+    return
+  }
   // HTML pour la carte de sélection de localisation
   const mapHTML = `
     <!DOCTYPE html>
@@ -121,19 +168,21 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
         document.addEventListener('DOMContentLoaded', function() {
           initializeMap();
         });
+
+        
         
         function initializeMap() {
           try {
-            // Initialiser la carte
-            map = L.map('map', {
-              center: [${initialLocation.latitude}, ${initialLocation.longitude}],
-              zoom: 14,
-              zoomControl: false
-            });
+            // Initialiser la carte centrée sur la position de l'utilisateur
+             map = L.map('map', {
+          center: [${location.coords.latitude}, ${location.coords.longitude}],
+          zoom: 18,
+          zoomControl: true
+        });
             
-            // Ajouter la couche de tuiles
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-              attribution: '© OpenStreetMap',
+            // Ajouter la couche satellite
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+              attribution: '© Esri',
               maxZoom: 19
             }).addTo(map);
             
@@ -147,25 +196,37 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
               map.invalidateSize();
             }, 100);
             
+            // Centrer la carte sur la position de l'utilisateur au chargement
+            map.setView([${location.coords.latitude}, ${location.coords.longitude}], 18);
+            
             // Événement de clic sur la carte
             map.on('click', function(e) {
               handleMapClick(e);
             });
             
-            // Ajouter un marqueur de position initiale (grisé)
-            L.circleMarker([${initialLocation.latitude}, ${initialLocation.longitude}], {
-              color: '#6B7280',
-              fillColor: '#9CA3AF',
-              fillOpacity: 0.7,
-              radius: 8,
-              weight: 2
-            }).addTo(map).bindPopup('📍 Position de référence');
+            // Ajouter le marqueur de position utilisateur
+            const userIcon = L.divIcon({
+              html: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50" style="filter: drop-shadow(0 2px 4px rgba(59, 130, 246, 0.5));"><defs><linearGradient id="blueGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" style="stop-color:#3B82F6;stop-opacity:1" /><stop offset="100%" style="stop-color:#1D4ED8;stop-opacity:1" /></linearGradient></defs><path d="M 20 2 C 11 2 4 9 4 18 C 4 28 20 48 20 48 C 20 48 36 28 36 18 C 36 9 29 2 20 2 Z" fill="url(#blueGrad)" stroke="#1D4ED8" stroke-width="1"/><circle cx="20" cy="17" r="5" fill="white" opacity="0.9"/><circle cx="20" cy="17" r="2.5" fill="#3B82F6"/></svg>',
+              iconSize: [40, 50],
+              iconAnchor: [20, 50],
+              popupAnchor: [0, -50],
+              className: 'user-location-icon'
+            });
+            
+            L.marker([${location.coords.latitude}, ${location.coords.longitude}], {icon: userIcon})
+              .addTo(map)
+              .bindPopup('<div style="font-family: system-ui; text-align: center; padding: 8px; background: linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%); border-radius: 6px; color: white;"><strong>📍 Votre position actuelle</strong></div>')
+              .openPopup();
             
             Logger.debug('Map initialized successfully');
           } catch (error) {
             Logger.error('Error initializing map:', error);
           }
         }
+
+        // Ajouter position utilisateur si disponible
+        ${location ? `
+        ` : ''}
         
         function handleMapClick(e) {
           const lat = e.latlng.lat;
@@ -198,6 +259,8 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
           if (coordsElement) {
             coordsElement.textContent = \`📍 \${lat.toFixed(6)}, \${lng.toFixed(6)}\`;
           }
+
+           
           
           // Sauvegarder la localisation sélectionnée
           selectedLocation = { latitude: lat, longitude: lng };
@@ -277,7 +340,7 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
           source={{ html: mapHTML }}
           style={{ flex: 1 }}
           onMessage={handleWebViewMessage}
-          javaScriptEnabled={true}
+          {...getWebViewProps()}
           domStorageEnabled={true}
           startInLoadingState={true}
           renderLoading={() => (
@@ -287,7 +350,7 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
           )}
           onLoadStart={() => Logger.debug('WebView loading started')}
           onLoadEnd={() => Logger.debug('WebView loading finished')}
-          onError={(syntheticEvent) => {
+          onError={(syntheticEvent: any) => {
             const { nativeEvent } = syntheticEvent;
             Logger.error('WebView error: ', nativeEvent);
           }}

@@ -3,5 +3,13 @@
     "source.fixAll": "explicit",
     "source.organizeImports": "explicit",
     "source.sortMembers": "explicit"
+  },
+  "chat.mcp.serverSampling": {
+    "speero-app-mobile/.vscode/mcp.json: convex-mcp": {
+      "allowedModels": [
+        "copilot/gpt-5-mini",
+        "copilot/auto"
+      ]
+    }
   }
 }

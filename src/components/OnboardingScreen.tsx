@@ -1,10 +1,10 @@
 import { AntDesign, Ionicons, MaterialIcons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
-    Dimensions,
-    Pressable,
-    Text,
-    View
+  Dimensions,
+  Pressable,
+  Text,
+  View
 } from 'react-native';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -39,13 +39,13 @@ const slides: OnboardingSlide[] = [
     icon: <Ionicons name="map" size={80} color="#10B981" />,
     color: "#10B981"
   },
-  {
-    id: 4,
-    title: "Confirmez les signalements",
-    description: "Aidez la communauté en confirmant les signalements que vous croisez sur votre route",
-    icon: <AntDesign name="check-circle" size={80} color="#8B5CF6" />,
-    color: "#8B5CF6"
-  },
+  // {
+  //   id: 4,
+  //   title: "Confirmez les signalements",
+  //   description: "Aidez la communauté en confirmant les signalements que vous croisez sur votre route",
+  //   icon: <AntDesign name="check-circle" size={80} color="#8B5CF6" />,
+  //   color: "#8B5CF6"
+  // },
   {
     id: 5,
     title: "Gagnez des points",
@@ -166,7 +166,7 @@ export default function OnboardingScreen({ onComplete }: OnboardingScreenProps) 
           </Pressable>
 
           {/* Bouton Suivant/Terminer */}
-          <Pressable
+          {/* <Pressable
             onPress={handleNext}
             className="flex-1 mx-4 rounded-2xl p-4 items-center justify-center"
             style={{
@@ -176,7 +176,7 @@ export default function OnboardingScreen({ onComplete }: OnboardingScreenProps) 
             <Text className="text-white font-bold text-lg">
               {currentIndex === slides.length - 1 ? 'Commencer' : 'Suivant'}
             </Text>
-          </Pressable>
+          </Pressable> */}
 
           {/* Bouton Suivant (flèche) */}
           <Pressable

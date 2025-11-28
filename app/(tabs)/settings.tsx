@@ -1,41 +1,33 @@
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { FontAwesome } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  ScrollView,
-  Switch,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Linking,
+    ScrollView,
+    Switch,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import NotificationService from '../../src/services/notificationService';
 import PermissionManager from '../../src/utils/permissionManager';
 
 interface Settings {
   pushNotifications: boolean;
   locationEnabled: boolean;
-  syncAutomatic: boolean;
-  darkMode: boolean;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
-  dataUsage: 'wifi' | 'cellular' | 'both';
 }
 
 const DEFAULT_SETTINGS: Settings = {
   pushNotifications: false,
   locationEnabled: false,
-  syncAutomatic: true,
-  darkMode: false,
   soundEnabled: true,
   vibrationEnabled: true,
-  dataUsage: 'wifi',
 };
 
 export default function Settings() {
@@ -48,37 +40,18 @@ export default function Settings() {
   const [hasLocationPermission, setHasLocationPermission] = useState(false);
 
   useEffect(() => {
-    loadSettings();
     checkPermissions();
+    setLoading(false);
   }, []);
-
-  const loadSettings = async () => {
-    try {
-      const saved = await AsyncStorage.getItem('@speero_settings');
-      if (saved) {
-        setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(saved) });
-      }
-    } catch (error) {
-      console.error('Erreur chargement paramètres:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const saveSettings = async (newSettings: Partial<Settings>) => {
-    try {
-      const updated = { ...settings, ...newSettings };
-      setSettings(updated);
-      await AsyncStorage.setItem('@speero_settings', JSON.stringify(updated));
-    } catch (error) {
-      console.error('Erreur sauvegarde paramètres:', error);
-    }
-  };
 
   const checkPermissions = async () => {
     const permissions = await PermissionManager.checkAllPermissions();
     setHasNotificationPermission(permissions.notifications);
     setHasLocationPermission(permissions.location);
+  };
+
+  const saveSettings = async (newSettings: Partial<Settings>) => {
+    setSettings(prev => ({ ...prev, ...newSettings }));
   };
 
   const handleNotificationToggle = async (value: boolean) => {
@@ -246,23 +219,6 @@ export default function Settings() {
         onToggle={(value) => saveSettings({ vibrationEnabled: value })}
         disabled={!settings.pushNotifications}
       />
-      <SettingItem
-        icon="send"
-        title="Test rapide"
-        description="Envoyer une notification de test immédiate"
-        type="button"
-        onPress={async () => {
-          try {
-            const success = await NotificationService.sendTestNotification();
-            if (!success) {
-              console.log('Test de notification échoué');
-            }
-          } catch (error) {
-            console.error('Erreur lors du test de notification:', error);
-            Alert.alert('Erreur', 'Impossible d\'envoyer la notification de test.');
-          }
-        }}
-      />
 
       {/* Localisation */}
       <SectionHeader title="Localisation" />
@@ -272,90 +228,6 @@ export default function Settings() {
         description="Nécessaire pour les signalements géolocalisés"
         value={settings.locationEnabled}
         onToggle={handleLocationToggle}
-      />
-      {settings.locationEnabled && (
-        <SettingItem
-          icon="location-arrow"
-          title="Tester la localisation"
-          description="Obtenir votre position actuelle"
-          type="button"
-          onPress={async () => {
-            try {
-              const location = await PermissionManager.getCurrentLocation();
-              if (location) {
-                const locationName = await PermissionManager.getLocationName(
-                  location.coords.latitude, 
-                  location.coords.longitude
-                );
-                Alert.alert(
-                  'Position trouvée', 
-                  `Latitude: ${location.coords.latitude.toFixed(4)}\nLongitude: ${location.coords.longitude.toFixed(4)}\n\nAdresse: ${locationName}`
-                );
-              } else {
-                Alert.alert('Erreur', 'Impossible d\'obtenir votre position.');
-              }
-            } catch (error) {
-              Alert.alert('Erreur', 'Erreur lors de la récupération de la position.');
-            }
-          }}
-        />
-      )}
-
-      {/* Synchronisation */}
-      <SectionHeader title="Synchronisation" />
-      <SettingItem
-        icon="refresh"
-        title="Synchronisation automatique"
-        description="Synchroniser automatiquement vos données"
-        value={settings.syncAutomatic}
-        onToggle={(value) => saveSettings({ syncAutomatic: value })}
-      />
-
-      {/* Utilisation des données */}
-      <SectionHeader title="Données" />
-      <SettingItem
-        icon="wifi"
-        title="Utilisation des données"
-        description={
-          settings.dataUsage === 'wifi' 
-            ? 'Wi-Fi uniquement' 
-            : settings.dataUsage === 'cellular' 
-            ? 'Données mobiles uniquement' 
-            : 'Wi-Fi et données mobiles'
-        }
-        type="button"
-        onPress={() => {
-          Alert.alert(
-            'Utilisation des données',
-            'Choisissez quand utiliser les données',
-            [
-              {
-                text: 'Wi-Fi uniquement',
-                onPress: () => saveSettings({ dataUsage: 'wifi' }),
-              },
-              {
-                text: 'Données mobiles',
-                onPress: () => saveSettings({ dataUsage: 'cellular' }),
-              },
-              {
-                text: 'Les deux',
-                onPress: () => saveSettings({ dataUsage: 'both' }),
-              },
-              { text: 'Annuler', style: 'cancel' },
-            ]
-          );
-        }}
-      />
-
-      {/* Apparence */}
-      <SectionHeader title="Apparence" />
-      <SettingItem
-        icon="moon-o"
-        title="Mode sombre"
-        description="Utiliser le thème sombre (bientôt disponible)"
-        value={settings.darkMode}
-        onToggle={(value) => saveSettings({ darkMode: value })}
-        disabled={true}
       />
 
       {/* À propos */}

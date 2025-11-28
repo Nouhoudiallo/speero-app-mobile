@@ -1,4 +1,7 @@
+import { api } from '@/convex/_generated/api';
+import { Id } from '@/convex/_generated/dataModel';
 import { useUser } from '@clerk/clerk-expo';
+import { useMutation } from 'convex/react';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -9,32 +12,45 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
-import { CloudReportService } from '../services/cloudReportService';
-import { getCategoriesForPicker } from '../utils/categoryUtils';
 import Logger from '../utils/logger';
 import { CrossPlatformPicker } from './CrossPlatformPicker';
+import { CrossPlatformPickerForRoutes } from './CrossPlatformPickerForRoutes';
+import { CrossPlatformPickerSeverity } from './CrossPlatformPickerSeverity';
 import { LocationSelector } from './LocationSelector';
 
 interface CloudCreateReportFormProps {
   onSuccess?: (reportId: string) => void;
   onCancel?: () => void;
+  categories: {
+    label: string;
+    value: Id<"report_categories">;
+    description: string | undefined;
+  }[];
 }
 
 const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
   onSuccess,
-  onCancel
+  onCancel,
+  categories
 }) => {
   const { user } = useUser();
+  const [route, setRoute] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [severity, setSeverity] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
+  const [severity, setSeverity] = useState<'low' | 'medium' | 'high'>('medium');
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [creating, setCreating] = useState(false);
   const [showLocationSelector, setShowLocationSelector] = useState(false);
+  const CreateTrafficJamReport = useMutation(api.report.CreactReport)
 
   // Utiliser les catégories cohérentes avec la base de données cloud
-  const categories = getCategoriesForPicker();
+  // const categories = useQuery(api.categories.getCategories);
+
+  // if(!categories){
+  //   Alert.alert('Erreur', 'Impossible de charger les catégories. Veuillez réessayer plus tard.');
+  //   return null;
+  // }
 
   const severityOptions = [
     { value: 'low', label: 'Faible', color: 'bg-green-100 text-green-800' },
@@ -47,7 +63,7 @@ const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
    * Valider le formulaire
    */
   const validateForm = (): boolean => {
-    if (!title.trim()) {
+    if (!route.trim()) {
       Alert.alert('Erreur', 'Le titre est requis');
       return false;
     }
@@ -84,14 +100,23 @@ const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
     setCreating(true);
 
     try {
-      const newReport = await CloudReportService.createReport({
-        title: title.trim(),
+      // const newReport = await CloudReportService.createReport({
+      //   title: route,
+      //   description: description.trim(),
+      //   category_id: categoryId,
+      //   latitude: location!.latitude,
+      //   longitude: location!.longitude,
+      //   severity
+      // }, user!.id);
+
+      const newReport = await CreateTrafficJamReport({
+        route: route,
         description: description.trim(),
         category_id: categoryId,
-        latitude: location!.latitude,
-        longitude: location!.longitude,
-        severity
-      }, user!.id);
+        lat: location!.latitude.toString(),
+        lng: location!.longitude.toString(),
+        severity: severity
+      });
 
       if (newReport) {
         Alert.alert(
@@ -102,14 +127,14 @@ const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
               text: 'OK',
               onPress: () => {
                 // Réinitialiser le formulaire
-                setTitle('');
+                setRoute('');
                 setDescription('');
                 setCategoryId('');
                 setSeverity('medium');
                 setLocation(null);
                 
                 // Callback de succès
-                onSuccess?.(newReport.id);
+                onSuccess?.(newReport);
               }
             }
           ]
@@ -137,6 +162,15 @@ const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
     setShowLocationSelector(false);
   };
 
+  const ROUTES = [
+    'Route Fidel Castro',
+    'Route Le Prince',
+    'Route Niger',
+    'Route Corniche Nord',
+    'Route Corniche Sud',
+    'Kaloum'
+  ]
+
   return (
     <ScrollView className="flex-1 bg-white p-6">
       <View className="mb-6">
@@ -148,20 +182,20 @@ const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
         </Text>
       </View>
 
-      {/* Titre */}
+      {/* Route */}
       <View className="mb-4">
         <Text className="text-sm font-medium text-gray-700 mb-2">
-          Titre *
+          Route *
         </Text>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder="Ex: Nid de poule sur la route principale"
-          className="border border-gray-300 rounded-lg px-3 py-3 text-gray-900"
-          multiline={false}
-          maxLength={100}
+        <CrossPlatformPickerForRoutes
+          selectedValue={route}
+          onValueChange={setRoute}
+          options={ROUTES}
+          placeholder="Sélectionner une route"
         />
       </View>
+
+      
 
       {/* Description */}
       <View className="mb-4">
@@ -201,7 +235,7 @@ const CloudCreateReportForm: React.FC<CloudCreateReportFormProps> = ({
         <Text className="text-sm font-medium text-gray-700 mb-2">
           Sévérité
         </Text>
-        <CrossPlatformPicker
+        <CrossPlatformPickerSeverity
           selectedValue={severity}
           onValueChange={(value) => setSeverity(value as any)}
           options={severityOptions.map(option => ({ 
