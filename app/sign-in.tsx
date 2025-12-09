@@ -92,7 +92,7 @@ export default function SignInScreen() {
       // Tentative de connexion
       try {
         const completeSignIn = await signIn.create({
-          identifier: email,
+          identifier: email.trim().toLowerCase(),
           password: password,
         });
 

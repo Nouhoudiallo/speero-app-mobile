@@ -307,13 +307,12 @@ export default function Settings() {
         <Text className="text-red-600 font-medium text-base">Se déconnecter</Text>
       </TouchableOpacity>
 
-
-<TouchableOpacity
+      <TouchableOpacity
         className="flex-row items-center bg-white p-4 border-b border-gray-200"
         onPress={() => router.push("/change-password")}
       >
         <View className="w-10 h-10 bg-blue-100 rounded-full items-center justify-center mr-3">
-          <FontAwesome name="lock" size={18} color="" />
+          <FontAwesome name="lock" size={18} color="#3B82F6" />
         </View>
         <Text className="text-blue-500 font-medium text-base">Modifier le mot de passe</Text>
       </TouchableOpacity>
