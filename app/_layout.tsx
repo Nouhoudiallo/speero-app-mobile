@@ -15,7 +15,8 @@ function AppContent() {
   // (garder la logique originale qui fonctionnait pour l'APK)
   const creatUser = useMutation(api.users.storeUser)
   const {isSignedIn, userId} = useAuth()
-const router = useRouter()
+  const router = useRouter()
+  
   // Gestion des deep links pour l'authentification
   useEffect(() => {
     const handleDeepLink = (url: string) => {
@@ -39,26 +40,28 @@ const router = useRouter()
     return () => subscription?.remove();
   }, []);
 
+  // Synchroniser l'utilisateur si connecté
   useEffect(() => {
     const syncUser = async () => {
-      await creatUser();
-
-      router.replace('/(tabs)');
+      try {
+        await creatUser();
+        router.replace('/(tabs)');
+      } catch (error) {
+        console.error('❌ Erreur lors de la synchronisation utilisateur:', error);
+      }
     }
     if (isSignedIn) {
       syncUser();
     }
-  },[isSignedIn]);
+  }, [isSignedIn]);
 
   return (
     <>
       <Stack screenOptions={{
         headerShown: false
       }}>
-        <Stack.Protected guard={userId ? true : false}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        </Stack.Protected>
-        {/* <Stack.Screen name="(auth)" options={{ headerShown: false }} /> */}
+        <Stack.Screen name="sign-in" options={{ headerShown: false }} />
       </Stack>
     </>
   );

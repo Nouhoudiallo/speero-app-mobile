@@ -1,6 +1,6 @@
 import { api } from '@/convex/_generated/api';
 import { Id } from '@/convex/_generated/dataModel';
-import { useUser } from '@clerk/clerk-expo';
+import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from 'convex/react';
 import { useRouter } from 'expo-router';
@@ -14,11 +14,12 @@ import { getCategoryDisplayName } from '../../src/utils/categoryUtils';
 import { formatDate } from '../../src/utils/dateUtils';
 
 export default function Reports() {
+  const { isSignedIn } = useAuth()
   const { user } = useUser();
   const router = useRouter();
   const [showCreateForm, setShowCreateForm] = useState(false);
-    const categories = useQuery(api.categories.getCategories);
-  const reports = useQuery(api.report.GetReportsByUser)
+  const categories = useQuery(api.categories.getCategories, isSignedIn ? {}: undefined);
+  const reports = useQuery(api.report.GetReportsByUser, isSignedIn ? {}: undefined)
 
   const handleReportCreated = async (reportId: string) => {
     setShowCreateForm(false);
@@ -28,6 +29,32 @@ export default function Reports() {
       [{ text: 'OK' }]
     );
   };
+
+  if (!isSignedIn) {
+    return (
+      <SafeAreaView className="flex-1 bg-gradient-to-b from-red-50 to-white justify-center items-center px-6" edges={['bottom', 'left', 'right']}>
+        <View className="items-center">
+          <View className="w-20 h-20 bg-red-100 rounded-full items-center justify-center mb-6">
+            <Text className="text-4xl">📝</Text>
+          </View>
+          <Text className="text-2xl font-bold text-gray-900 mb-2 text-center">Connexion requise</Text>
+          <Text className="text-gray-600 text-center text-base mb-8 leading-6">Veuillez vous connecter pour créer et consulter vos signalements de circulation</Text>
+          <TouchableOpacity
+            className="bg-red-600 px-8 py-4 rounded-xl w-full items-center shadow-lg"
+            onPress={() => router.push('/sign-in')}
+          >
+            <Text className="text-white font-bold text-lg">Se connecter</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="mt-4 px-8 py-3 rounded-xl border-2 border-red-200 w-full items-center"
+            onPress={() => router.push('/')}
+          >
+            <Text className="text-red-600 font-semibold text-base">Retour à l'accueil</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   const getCategoriesName = (id: Id<'report_categories'>) => {
     const cate = categories?.find(cat => cat.value === id) || null
@@ -188,7 +215,7 @@ export default function Reports() {
     </Card>
   ) : (
     <View className="space-y-3 gap-3">
-      {reports.map((report) => (
+      {reports.map((report: any) => (
         <Card key={report._id} className="p-4 shadow-sm rounded-lg border border-gray-200">
           <View className="flex-row items-start justify-between mb-3">
             <View className="flex-1">

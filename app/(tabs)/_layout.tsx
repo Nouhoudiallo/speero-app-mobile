@@ -2,39 +2,31 @@ import { api } from '@/convex/_generated/api';
 import { useAuth } from '@clerk/clerk-expo';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useMutation, useQuery } from 'convex/react';
-import { Redirect, Tabs } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { View } from 'react-native';
 import OnboardingScreen from '../../src/components/OnboardingScreen';
 
 export default function TabLayout() {
   const { isSignedIn } = useAuth();
-    const currentUser = useQuery(api.users.currentUser)
-    const updateOnboardingStatus = useMutation(api.users.updateOnboardingStatus);
+  const currentUser = useQuery(api.users.currentUser)
+  const updateOnboardingStatus = useMutation(api.users.updateOnboardingStatus);
   
-const handleCompleteOnboarding = async () => {
+  const handleCompleteOnboarding = async () => {
     if (currentUser?.has_completed_onboarding === true) return;
     try {
       console.log('✅ Finalisation de l\'onboarding...');
       if(currentUser?.has_completed_onboarding === false){
-      await updateOnboardingStatus({
-        hasCompletedOnboarding: true,
-      });
-    }
+        await updateOnboardingStatus({
+          hasCompletedOnboarding: true,
+        });
+      }
     } catch (error) {
       console.error('❌ Erreur lors de la finalisation de l\'onboarding:', error);
     }
   };
 
-  if (!isSignedIn) {
-    return <Redirect href={"/sign-in"} />;
-  }
-
- 
-
-
-
-  // Affichage de l'onboarding si nécessaire
-  if (currentUser?.has_completed_onboarding === false) {
+  // Ne pas afficher l'onboarding si l'utilisateur n'est pas connecté
+  if (isSignedIn && currentUser?.has_completed_onboarding === false) {
     console.log('🎯 Affichage de l\'onboarding...');
     return <OnboardingScreen onComplete={handleCompleteOnboarding} />;
   }

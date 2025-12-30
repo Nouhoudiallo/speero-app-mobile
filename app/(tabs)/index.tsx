@@ -194,7 +194,7 @@ const statsData = useMemo(() => {
           ) : (
             reports.length > 3 ? (
               <ScrollView style={{ maxHeight: 400 }} nestedScrollEnabled={true}>
-                {reports.map((traffic) => (
+                {[...reports].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map((traffic) => (
                   <TouchableOpacity 
                     key={traffic._id} 
                     className="border border-gray-100 rounded-xl p-4 mb-3 bg-gray-50"
@@ -210,10 +210,10 @@ const statsData = useMemo(() => {
                       }
                     })}
                   >
-                    <View className="flex-row justify-between items-start">
+                  <View className="flex-row justify-between items-start">
                       <View className="flex-1 mr-4">
                         <Text className="text-gray-800 font-bold text-base mb-2">
-                          {traffic.title}
+                          {traffic.title || 'Signalement'}
                         </Text>
                         <View className="flex-row items-center">
                           <View className={`${getSeverityColor(traffic.severity)} px-3 py-1 rounded-full flex-row items-center`}>
@@ -223,11 +223,11 @@ const statsData = useMemo(() => {
                               color="white" 
                             />
                             <Text className="text-white text-xs font-bold ml-1">
-                              {traffic.severity}
+                              {traffic.severity || 'medium'}
                             </Text>
                           </View>
                           <Text className="text-gray-500 text-sm ml-3">
-                            {traffic.created_at}
+                            {traffic.created_at || 'Récent'}
                           </Text>
                         </View>
                         {/* Informations additionnelles de la base de données */}
@@ -239,7 +239,7 @@ const statsData = useMemo(() => {
                                traffic.status === 'resolved' ? 'Résolu' : 'En cours'}
                             </Text>
                           </View>
-                          {traffic.latitude && traffic.longitude && (
+                          {(traffic.latitude && typeof traffic.latitude === 'number' && traffic.longitude && typeof traffic.longitude === 'number') && (
                             <Text className="text-gray-400 text-xs">
                               📍 {traffic.latitude.toFixed(3)}, {traffic.longitude.toFixed(3)}
                             </Text>
@@ -258,7 +258,7 @@ const statsData = useMemo(() => {
                 ))}
               </ScrollView>
             ) : (
-              reports.map((traffic) => (
+              [...reports].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map((traffic) => (
                 <TouchableOpacity 
                   key={traffic._id} 
                   className="border border-gray-100 rounded-xl p-4 mb-3 bg-gray-50"
@@ -277,7 +277,7 @@ const statsData = useMemo(() => {
                   <View className="flex-row justify-between items-start">
                     <View className="flex-1 mr-4">
                       <Text className="text-gray-800 font-bold text-base mb-2">
-                        {traffic.title}
+                        {traffic.title || 'Signalement'}
                       </Text>
                       <View className="flex-row items-center">
                         <View className={`${getSeverityColor(traffic.severity)} px-3 py-1 rounded-full flex-row items-center`}>
@@ -287,11 +287,11 @@ const statsData = useMemo(() => {
                             color="white" 
                           />
                           <Text className="text-white text-xs font-bold ml-1">
-                            {traffic.severity}
+                            {traffic.severity || 'medium'}
                           </Text>
                         </View>
                         <Text className="text-gray-500 text-sm ml-3">
-                          {traffic.created_at}
+                          {traffic.created_at || 'Récent'}
                         </Text>
                       </View>
                       {/* Informations additionnelles de la base de données */}
@@ -303,7 +303,7 @@ const statsData = useMemo(() => {
                              traffic.status === 'resolved' ? 'Résolu' : 'En cours'}
                           </Text>
                         </View>
-                        {traffic.latitude && traffic.longitude && (
+                        {(traffic.latitude && typeof traffic.latitude === 'number' && traffic.longitude && typeof traffic.longitude === 'number') && (
                           <Text className="text-gray-400 text-xs">
                             📍 {traffic.latitude.toFixed(3)}, {traffic.longitude.toFixed(3)}
                           </Text>

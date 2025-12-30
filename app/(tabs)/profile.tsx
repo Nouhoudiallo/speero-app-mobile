@@ -1,7 +1,9 @@
 import { api } from '@/convex/_generated/api'
+import { useAuth } from '@clerk/clerk-expo'
 import { useQuery } from 'convex/react'
 import { LinearGradient } from 'expo-linear-gradient'
-import { ActivityIndicator, Image, ScrollView, StatusBar, Text, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { ActivityIndicator, Image, ScrollView, StatusBar, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 const formatDate = (date: string | Date, pattern: string = 'dd/MM/yyyy'): string => {
@@ -52,7 +54,40 @@ const BonusCard = ({ icon, title, description, bgColor, borderColor }: any) => (
 )
 
 export default function Profile() {
-  const profileData = useQuery(api.users.getUserProfile)
+  const { isSignedIn } = useAuth()
+  const router = useRouter()
+  const profileData = useQuery(api.users.getUserProfile, isSignedIn ? {}: undefined)
+
+  if (!isSignedIn) {
+    return (
+      <SafeAreaView className="flex-1 bg-gradient-to-b from-blue-50 to-white justify-center items-center px-6" edges={['bottom', 'left', 'right']}>
+        <View className="items-center">
+          <View className="w-20 h-20 bg-blue-100 rounded-full items-center justify-center mb-6">
+            <Text className="text-4xl">👤</Text>
+          </View>
+          <Text className="text-2xl font-bold text-gray-900 mb-2 text-center">Connexion requise</Text>
+          <Text className="text-gray-600 text-center text-base mb-8 leading-6">Veuillez vous connecter pour accéder à votre profil et voir vos statistiques</Text>
+          <TouchableOpacity
+            className="bg-blue-600 px-8 py-4 rounded-xl w-full items-center shadow-lg"
+            onPress={() => router.push('/sign-in')}
+          >
+            <Text className="text-white font-bold text-lg">Se connecter</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="mt-4 px-8 py-3 rounded-xl border-2 border-blue-200 w-full items-center"
+            onPress={() => router.push('/')}
+          >
+            <Text className="text-blue-600 font-semibold text-base">Retour à l'accueil</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    )
+  }
+
+  // Ne pas charger les données si non connecté
+  if (!isSignedIn) {
+    return null
+  }
 
   if (profileData === undefined) {
     return (
@@ -156,7 +191,7 @@ export default function Profile() {
 
       {/* Cartes de Bonus */}
       <View className="px-4 mb-6">
-        <Text className="text-base font-bold text-gray-900 mb-4 uppercase tracking-wide text-xs">Statistiques</Text>
+        <Text className="text-xs font-bold text-gray-900 mb-4 uppercase tracking-wide">Statistiques</Text>
         
         <View className="gap-3">
           <View className="flex-row gap-3">
@@ -197,7 +232,7 @@ export default function Profile() {
 
       {/* Infos Personnelles */}
       <View className="mx-4 bg-white rounded-2xl p-5 shadow-lg mb-6 border border-gray-100">
-        <Text className="text-base font-bold text-gray-900 mb-5 uppercase tracking-wide text-xs">Informations</Text>
+        <Text className="text-xs font-bold text-gray-900 mb-5 uppercase tracking-wide">Informations</Text>
 
         <View>
           <View className="py-3 border-b border-gray-100">
@@ -245,7 +280,7 @@ export default function Profile() {
       {reports && reports.length > 0 && (
         <View className="mx-4 bg-white rounded-2xl p-5 shadow-lg mb-6 border border-gray-100">
           <View className="flex-row justify-between items-center mb-5">
-            <Text className="text-base font-bold text-gray-900 uppercase tracking-wide text-xs">Signalements</Text>
+            <Text className="text-xs font-bold text-gray-900 uppercase tracking-wide">Signalements</Text>
             <View className="bg-blue-600 px-3 py-1 rounded-full">
               <Text className="text-xs font-bold text-white">{reports.length}</Text>
             </View>

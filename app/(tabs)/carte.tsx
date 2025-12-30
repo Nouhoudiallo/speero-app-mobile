@@ -59,6 +59,7 @@ export default function Carte() {
     
     return dbReports
       .filter(report => report.latitude && report.longitude)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .map((report) => {
         const confirmationCount = report.confirmationCount || 0
         const isConfirmedByUser = report.is_confirmed_by_user || false
@@ -910,7 +911,7 @@ const mapHTML = `
               </View>
             ) : (
               // Affichage de la liste des signalements
-              repors && repors.map((report, index) => {
+              repors && [...repors].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map((report, index) => {
                 const colors = getSeverityColor(report.severity)
                 const severityLabel = report.severity === 'high' ? 'Élevée' : report.severity === 'medium' ? 'Modérée' : 'Faible'
                 const severityBgColor = report.severity === 'high' ? '#FEE2E2' : report.severity === 'medium' ? '#FEF3C7' : '#DCFCE7'
@@ -955,10 +956,10 @@ const mapHTML = `
                       <View className="flex-row items-start justify-between mb-3">
                         <View className="flex-1 mr-3">
                           <Text className="font-bold text-gray-900 text-base mb-1" numberOfLines={2}>
-                            {report.title}
+                            {report.title || 'Signalement'}
                           </Text>
                           <Text className="text-gray-500 text-xs">
-                            {report.created_at}
+                            {report.created_at || 'Récent'}
                           </Text>
                         </View>
                         <View style={{ backgroundColor: severityBgColor }} className="px-3 py-1 rounded-lg">
@@ -971,7 +972,7 @@ const mapHTML = `
                       {/* Description */}
                       <View className="mb-3 bg-gray-50 rounded-lg p-2.5">
                         <Text className="text-gray-700 text-sm leading-5" numberOfLines={3}>
-                          {report.description}
+                          {report.description || 'Pas de description fournie'}
                         </Text>
                       </View>
 

@@ -4,14 +4,14 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  ScrollView,
-  Switch,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Linking,
+    ScrollView,
+    Switch,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PermissionManager from '../../src/utils/permissionManager';
@@ -187,8 +187,8 @@ export default function Settings() {
           <SectionHeader title="Profil" />
           <SettingItem
             icon="user"
-            title={user.firstName ? `${user.firstName} ${user.lastName}` : 'Utilisateur'}
-            description={user.emailAddresses[0]?.emailAddress || 'Aucun email'}
+            title={user.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : 'Utilisateur'}
+            description={user.emailAddresses?.[0]?.emailAddress || 'Aucun email'}
             type="info"
           />
         </>
