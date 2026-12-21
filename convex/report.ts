@@ -112,6 +112,43 @@ export const GetReportsByUser = query({
     }
 })
 
+export const DeleteReport = mutation({
+    args: {
+        report_id: v.id("reports")
+    },
+    handler: async (ctx, { report_id }) => {
+        const identity = await ctx.auth.getUserIdentity();
+        if (!identity) {
+            throw new Error("User not authenticated");
+        }
+
+        const userInfo = await ctx.db.query("users").withIndex("by_token", (q) =>
+            q.eq("tokenIdentifier", identity.tokenIdentifier)
+        ).first();
+        if (!userInfo) {
+            throw new Error("User not found in database");
+        }
+
+        const report = await ctx.db.get(report_id);
+        if (!report) {
+            return null;
+        }
+        if (report.user_id !== userInfo._id) {
+            throw new Error("You can only delete your own reports");
+        }
+
+        const confirmations = await ctx.db.query("report_confirmations")
+            .withIndex("by_report", (q) => q.eq("report_id", report_id.toString()))
+            .collect();
+        for (const confirmation of confirmations) {
+            await ctx.db.delete(confirmation._id);
+        }
+
+        await ctx.db.delete(report_id);
+        return null;
+    }
+})
+
 export const ConfirmReport = mutation({
     args: {
         report_id: v.id("reports")
