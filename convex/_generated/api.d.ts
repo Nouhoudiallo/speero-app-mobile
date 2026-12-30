@@ -10,6 +10,8 @@
 
 import type * as account from "../account.js";
 import type * as categories from "../categories.js";
+import type * as cleanup from "../cleanup.js";
+import type * as crons from "../crons.js";
 import type * as gamification from "../gamification.js";
 import type * as model_auth from "../model/auth.js";
 import type * as report from "../report.js";
@@ -24,6 +26,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   account: typeof account;
   categories: typeof categories;
+  cleanup: typeof cleanup;
+  crons: typeof crons;
   gamification: typeof gamification;
   "model/auth": typeof model_auth;
   report: typeof report;
