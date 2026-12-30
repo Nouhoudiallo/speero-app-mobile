@@ -8,8 +8,10 @@
  * @module
  */
 
+import type * as account from "../account.js";
 import type * as categories from "../categories.js";
 import type * as gamification from "../gamification.js";
+import type * as model_auth from "../model/auth.js";
 import type * as report from "../report.js";
 import type * as users from "../users.js";
 
@@ -19,36 +21,30 @@ import type {
   FunctionReference,
 } from "convex/server";
 
-declare const fullApi: ApiFromModules<{
-  categories: typeof categories;
-  gamification: typeof gamification;
-  report: typeof report;
-  users: typeof users;
-}>;
-
 /**
- * A utility for referencing Convex functions in your app's public API.
+ * A utility for referencing Convex functions in your app's API.
  *
  * Usage:
  * ```js
  * const myFunctionReference = api.myModule.myFunction;
  * ```
  */
+declare const fullApi: ApiFromModules<{
+  account: typeof account;
+  categories: typeof categories;
+  gamification: typeof gamification;
+  "model/auth": typeof model_auth;
+  report: typeof report;
+  users: typeof users;
+}>;
+declare const fullApiWithMounts: typeof fullApi;
+
 export declare const api: FilterApi<
-  typeof fullApi,
+  typeof fullApiWithMounts,
   FunctionReference<any, "public">
 >;
-
-/**
- * A utility for referencing Convex functions in your app's internal API.
- *
- * Usage:
- * ```js
- * const myFunctionReference = internal.myModule.myFunction;
- * ```
- */
 export declare const internal: FilterApi<
-  typeof fullApi,
+  typeof fullApiWithMounts,
   FunctionReference<any, "internal">
 >;
 

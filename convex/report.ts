@@ -1,114 +1,143 @@
-import { v } from "convex/values";
-import { api } from "./_generated/api";
+import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import {
+    awardBeingConfirmed,
+    awardConfirmation,
+    awardReportCreation,
+    revokeReportCreation,
+} from "./gamification";
+import { getCurrentUser, requireCurrentUser } from "./model/auth";
+
+// Confirmations requises pour marquer un rapport comme résolu
+const CONFIRMATIONS_THRESHOLD = 3;
+
+// Limite anti-abus : signalements publiés par utilisateur et par heure
+const MAX_REPORTS_PER_HOUR = 10;
+
+const MAX_ROUTE_LENGTH = 100;
+const MAX_DESCRIPTION_LENGTH = 500;
+
+// Catégorie proposée par l'application quand le serveur ne l'a pas
+const BUILT_IN_CATEGORY = "inondation";
+
+const invalid = (message: string) =>
+    new ConvexError({ code: "INVALID_REPORT", message });
+
+const parseCoordinate = (value: string, max: number): number => {
+    const parsed = value.trim() === "" ? NaN : Number(value);
+    if (!Number.isFinite(parsed) || Math.abs(parsed) > max) {
+        throw invalid("Position invalide.");
+    }
+    return parsed;
+};
 
 export const CreactReport = mutation({
     args: {
         route: v.string(),
         description: v.string(),
         category_id: v.string(),
-        severity: v.string(),
+        severity: v.union(
+            v.literal("low"),
+            v.literal("medium"),
+            v.literal("high")
+        ),
         lat: v.string(),
         lng: v.string()
     },
-    handler: async (ctx, { route, description, category_id,lat,lng,severity }) => {
-        const user = await ctx.auth.getUserIdentity();
-        if(!user){
-            throw new Error("User not authenticated");
+    handler: async (ctx, args) => {
+        const user = await requireCurrentUser(ctx);
+
+        const route = args.route.trim();
+        const description = args.description.trim();
+        if (!route || route.length > MAX_ROUTE_LENGTH) {
+            throw invalid("Route invalide.");
+        }
+        if (description.length > MAX_DESCRIPTION_LENGTH) {
+            throw invalid("Description trop longue.");
+        }
+        const latitude = parseCoordinate(args.lat, 90);
+        const longitude = parseCoordinate(args.lng, 180);
+
+        if (args.category_id !== BUILT_IN_CATEGORY) {
+            const categoryId = ctx.db.normalizeId("report_categories", args.category_id);
+            if (!categoryId || !(await ctx.db.get(categoryId))) {
+                throw invalid("Catégorie inconnue.");
+            }
         }
 
-        const userInfo = await ctx.db.query("users").withIndex("by_token", (q) =>
-            q.eq("tokenIdentifier", user.tokenIdentifier)
-        ).first();
-
-        if(!userInfo){
-            throw new Error("User not found in database");
+        const oneHourAgo = Date.now() - 60 * 60 * 1000;
+        const recent = await ctx.db.query("reports")
+            .withIndex("by_user", (q) =>
+                q.eq("user_id", user._id).gt("_creationTime", oneHourAgo)
+            )
+            .take(MAX_REPORTS_PER_HOUR);
+        if (recent.length >= MAX_REPORTS_PER_HOUR) {
+            throw new ConvexError({
+                code: "RATE_LIMITED",
+                message: "Trop de signalements en peu de temps. Réessayez plus tard.",
+            });
         }
 
+        const now = new Date().toISOString();
         const newReport = await ctx.db.insert("reports", {
-            user_id: userInfo._id,
+            user_id: user._id,
             title: route,
-            description: description,
-            category_id: category_id,
-            latitude: parseFloat(lat),
-            longitude: parseFloat(lng),
-            severity: severity as "low" | "medium" | "high",
-            status: 'pending',
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
+            description,
+            category_id: args.category_id,
+            latitude,
+            longitude,
+            severity: args.severity,
+            status: "pending",
+            created_at: now,
+            updated_at: now
         });
 
-        // Appeler la mutation de gamification
-        try {
-            await ctx.runMutation(api.gamification.addPointsForReportCreation, {
-                userId: userInfo._id.toString()
-            });
-        } catch (error) {
-            console.error("Error adding gamification points:", error);
-            // Ne pas échouer si la gamification échoue
-        }
+        await awardReportCreation(ctx, user._id);
 
         return newReport;
     }
 })
 
-export const GetAllReports = query({
-    handler: async (ctx) => {
-        const reports = await ctx.db.query("reports").collect();
-        return reports;
-    }
-})
-
+// Liste publique : ne jamais y ajouter l'auteur (identifiant, nom, e-mail).
 export const GetAllReportsWithCounts = query({
+    args: {},
     handler: async (ctx) => {
         const reports = await ctx.db.query("reports").collect();
-        
-        // Enrichir chaque rapport avec le nombre de confirmations et les infos utilisateur
-        const reportsWithCounts = await Promise.all(
+
+        return await Promise.all(
             reports.map(async (report) => {
                 const confirmations = await ctx.db.query("report_confirmations")
-                    .withIndex("by_report", (q) => q.eq("report_id", report._id.toString()))
+                    .withIndex("by_report", (q) => q.eq("report_id", report._id))
                     .collect();
-                
-                // Récupérer les informations de l'utilisateur
-                const user = await ctx.db.get(report.user_id);
-                
+
                 return {
-                    ...report,
+                    _id: report._id,
+                    _creationTime: report._creationTime,
+                    title: report.title,
+                    description: report.description,
+                    category_id: report.category_id,
+                    latitude: report.latitude,
+                    longitude: report.longitude,
+                    location_address: report.location_address,
+                    images: report.images,
+                    severity: report.severity,
+                    status: report.status,
+                    created_at: report.created_at,
+                    updated_at: report.updated_at,
                     confirmationCount: confirmations.length,
-                    user: user ? {
-                        username: user.username || 'Utilisateur',
-                        firstName: user.first_name || '',
-                        lastName: user.last_name || ''
-                    } : {
-                        username: 'Utilisateur',
-                        firstName: '',
-                        lastName: ''
-                    }
                 };
             })
         );
-        
-        return reportsWithCounts;
     }
 })
 
 export const GetReportsByUser = query({
+    args: {},
     handler: async (ctx) => {
-        const user = await ctx.auth.getUserIdentity();
-        if(!user){
-            throw new Error("User not authenticated");
-        }  
-        const userInfo = await ctx.db.query("users").withIndex("by_token", (q) =>
-            q.eq("tokenIdentifier", user.tokenIdentifier)
-        ).first();
-        if(!userInfo){
-            throw new Error("User not found in database");
-        }
-        const reports = await ctx.db.query("reports").withIndex("by_user", (q) =>
-            q.eq("user_id", userInfo._id)
+        const user = await requireCurrentUser(ctx);
+        return await ctx.db.query("reports").withIndex("by_user", (q) =>
+            q.eq("user_id", user._id)
         ).collect();
-        return reports;
     }
 })
 
@@ -117,34 +146,28 @@ export const DeleteReport = mutation({
         report_id: v.id("reports")
     },
     handler: async (ctx, { report_id }) => {
-        const identity = await ctx.auth.getUserIdentity();
-        if (!identity) {
-            throw new Error("User not authenticated");
-        }
-
-        const userInfo = await ctx.db.query("users").withIndex("by_token", (q) =>
-            q.eq("tokenIdentifier", identity.tokenIdentifier)
-        ).first();
-        if (!userInfo) {
-            throw new Error("User not found in database");
-        }
+        const user = await requireCurrentUser(ctx);
 
         const report = await ctx.db.get(report_id);
         if (!report) {
             return null;
         }
-        if (report.user_id !== userInfo._id) {
-            throw new Error("You can only delete your own reports");
+        if (report.user_id !== user._id) {
+            throw new ConvexError({
+                code: "FORBIDDEN",
+                message: "Vous ne pouvez supprimer que vos signalements.",
+            });
         }
 
         const confirmations = await ctx.db.query("report_confirmations")
-            .withIndex("by_report", (q) => q.eq("report_id", report_id.toString()))
+            .withIndex("by_report", (q) => q.eq("report_id", report_id))
             .collect();
         for (const confirmation of confirmations) {
             await ctx.db.delete(confirmation._id);
         }
 
         await ctx.db.delete(report_id);
+        await revokeReportCreation(ctx, user._id);
         return null;
     }
 })
@@ -154,66 +177,51 @@ export const ConfirmReport = mutation({
         report_id: v.id("reports")
     },
     handler: async (ctx, { report_id }) => {
-        const user = await ctx.auth.getUserIdentity();
-        if(!user){
-            throw new Error("User not authenticated");
+        const user = await requireCurrentUser(ctx);
+
+        const report = await ctx.db.get(report_id);
+        if (!report) {
+            throw new ConvexError({
+                code: "REPORT_NOT_FOUND",
+                message: "Ce signalement n'existe plus.",
+            });
+        }
+        if (report.user_id === user._id) {
+            throw new ConvexError({
+                code: "OWN_REPORT",
+                message: "Vous ne pouvez pas confirmer votre propre signalement.",
+            });
         }
 
-        const userInfo = await ctx.db.query("users").withIndex("by_token", (q) =>
-            q.eq("tokenIdentifier", user.tokenIdentifier)
-        ).first();
-
-        if(!userInfo){
-            throw new Error("User not found in database");
+        const confirmations = await ctx.db.query("report_confirmations")
+            .withIndex("by_report", (q) => q.eq("report_id", report_id))
+            .collect();
+        if (confirmations.some((c) => c.user_id === user._id)) {
+            throw new ConvexError({
+                code: "ALREADY_CONFIRMED",
+                message: "Vous avez déjà confirmé ce signalement.",
+            });
         }
 
-        // Vérifier si l'utilisateur a déjà confirmé ce signalement
-        const existingConfirmation = await ctx.db.query("report_confirmations")
-            .withIndex("by_report", (q) => q.eq("report_id", report_id.toString()))
-            .filter((q) => q.eq(q.field("user_id"), userInfo._id.toString()))
-            .first();
-
-        if(existingConfirmation){
-            throw new Error("You have already confirmed this report");
-        }
-
-        // Créer une nouvelle confirmation
+        const now = new Date().toISOString();
         const confirmation = await ctx.db.insert("report_confirmations", {
-            report_id: report_id.toString(),
-            user_id: userInfo._id.toString(),
-            confirmed_at: new Date().toISOString(),
-            created_at: new Date().toISOString()
+            report_id,
+            user_id: user._id,
+            confirmed_at: now,
+            created_at: now
         });
 
-        // Ajouter des points pour la confirmation
-        try {
-            await ctx.runMutation(api.gamification.addPointsForConfirmation, {
-                userId: userInfo._id.toString()
-            });
-        } catch (error) {
-            console.error("Error adding confirmation points:", error);
+        await awardConfirmation(ctx, user._id);
+        // L'auteur a pu supprimer son compte entre-temps
+        if (await ctx.db.get(report.user_id)) {
+            await awardBeingConfirmed(ctx, report.user_id);
         }
 
-        // Récupérer le rapport pour connaître le créateur
-        const report = await ctx.db.get(report_id);
-        if (report && report.user_id) {
-            // Ajouter des points au créateur du rapport
-            try {
-                await ctx.runMutation(api.gamification.addPointsForBeingConfirmed, {
-                    userId: report.user_id.toString()
-                });
-            } catch (error) {
-                console.error("Error adding points to report creator:", error);
-            }
-        }
-
-        // Vérifier si le rapport doit être marqué comme résolu
-        try {
-            await ctx.runMutation(api.gamification.checkAndUpdateReportStatus, {
-                reportId: report_id.toString()
-            });
-        } catch (error) {
-            console.error("Error checking report status:", error);
+        if (
+            confirmations.length + 1 >= CONFIRMATIONS_THRESHOLD &&
+            report.status !== "resolved"
+        ) {
+            await ctx.db.patch(report_id, { status: "resolved", updated_at: now });
         }
 
         return confirmation;
@@ -226,7 +234,7 @@ export const GetReportConfirmationCount = query({
     },
     handler: async (ctx, { report_id }) => {
         const confirmations = await ctx.db.query("report_confirmations")
-            .withIndex("by_report", (q) => q.eq("report_id", report_id.toString()))
+            .withIndex("by_report", (q) => q.eq("report_id", report_id))
             .collect();
         return confirmations.length;
     }
@@ -237,22 +245,14 @@ export const HasUserConfirmedReport = query({
         report_id: v.id("reports")
     },
     handler: async (ctx, { report_id }) => {
-        const user = await ctx.auth.getUserIdentity();
-        if(!user){
-            return false;
-        }
-
-        const userInfo = await ctx.db.query("users").withIndex("by_token", (q) =>
-            q.eq("tokenIdentifier", user.tokenIdentifier)
-        ).first();
-
-        if(!userInfo){
+        const user = await getCurrentUser(ctx);
+        if (!user) {
             return false;
         }
 
         const confirmation = await ctx.db.query("report_confirmations")
-            .withIndex("by_report", (q) => q.eq("report_id", report_id.toString()))
-            .filter((q) => q.eq(q.field("user_id"), userInfo._id.toString()))
+            .withIndex("by_report", (q) => q.eq("report_id", report_id))
+            .filter((q) => q.eq(q.field("user_id"), user._id))
             .first();
 
         return confirmation !== null;

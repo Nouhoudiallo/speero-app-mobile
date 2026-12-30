@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { internalMutation, query } from "./_generated/server";
 
 interface Category {
     name: string;
@@ -8,7 +8,9 @@ interface Category {
     isActive: boolean;
 }
 
-export const createCategories = mutation({
+// Interne : à lancer depuis le tableau de bord Convex ou avec
+// `npx convex run categories:createCategories`.
+export const createCategories = internalMutation({
     args:{},
     handler: async (ctx) => {
         const cats:Category[] = [
@@ -86,6 +88,11 @@ export const createCategories = mutation({
         ]
 
         for(const cat of cats){
+            const existing = await ctx.db.query("report_categories")
+                .withIndex("by_name", (q) => q.eq("name", cat.name))
+                .first();
+            if (existing) continue;
+
             await ctx.db.insert("report_categories", {
                 name: cat.name,
                 description: cat.desciption,
@@ -114,4 +121,4 @@ export const getCategories = query({
             }
         })
     }
-})
+})
