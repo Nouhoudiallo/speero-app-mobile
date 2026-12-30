@@ -6,7 +6,7 @@ import {
   internalQuery,
   mutation,
 } from "./_generated/server";
-import { getCurrentUser, requireCurrentUser } from "./model/auth";
+import { requireCurrentUser } from "./model/auth";
 import {
   PushMessage,
   getFcmCredentials,
@@ -85,19 +85,21 @@ export const registerDevice = mutation({
   },
 });
 
-/** L'utilisateur ne veut plus de notifications sur cet appareil. */
+/**
+ * Arrête les notifications sur cet appareil.
+ *
+ * Sans connexion requise : l'application l'appelle aussi juste après une
+ * déconnexion. Seul l'appareil connaît son identifiant (FID), qui n'est jamais
+ * renvoyé par le serveur.
+ */
 export const unregisterDevice = mutation({
   args: { fid: v.string() },
   handler: async (ctx, { fid }) => {
-    const user = await getCurrentUser(ctx);
-    if (!user) return null;
     const device = await ctx.db
       .query("push_devices")
       .withIndex("by_fid", (q) => q.eq("fid", fid))
       .first();
-    if (device && device.user_id === user._id) {
-      await ctx.db.delete(device._id);
-    }
+    if (device) await ctx.db.delete(device._id);
     return null;
   },
 });
