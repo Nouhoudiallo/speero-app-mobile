@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import {
     awardBeingConfirmed,
@@ -93,6 +94,12 @@ export const CreactReport = mutation({
         });
 
         await awardReportCreation(ctx, user._id);
+
+        // Après l'enregistrement : un échec d'envoi n'annule pas le signalement
+        await ctx.scheduler.runAfter(0, internal.notifications.notifyNewReport, {
+            report_id: newReport,
+            cursor: null,
+        });
 
         return newReport;
     }

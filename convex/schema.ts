@@ -86,4 +86,14 @@ export default defineSchema({
     created_at: v.string(),
     updated_at: v.string(),
   }).index("by_user_id", ["user_id"]),
+
+  // Appareils qui reçoivent les notifications push
+  push_devices: defineTable({
+    user_id: v.id("users"),
+    fid: v.string(), // identifiant Firebase (FID) de l'appareil
+    platform: v.union(v.literal("ios"), v.literal("android")),
+    updated_at: v.number(),
+  })
+    .index("by_fid", ["fid"])
+    .index("by_user", ["user_id"]),
 });

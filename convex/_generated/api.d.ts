@@ -14,6 +14,8 @@ import type * as cleanup from "../cleanup.js";
 import type * as crons from "../crons.js";
 import type * as gamification from "../gamification.js";
 import type * as model_auth from "../model/auth.js";
+import type * as model_fcm from "../model/fcm.js";
+import type * as notifications from "../notifications.js";
 import type * as report from "../report.js";
 import type * as users from "../users.js";
 
@@ -30,6 +32,8 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   gamification: typeof gamification;
   "model/auth": typeof model_auth;
+  "model/fcm": typeof model_fcm;
+  notifications: typeof notifications;
   report: typeof report;
   users: typeof users;
 }>;

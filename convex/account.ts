@@ -113,6 +113,14 @@ export const deleteUserDataBatch = internalMutation({
     budget -= given.length;
     if (budget <= 0) return false;
 
+    const devices = await ctx.db
+      .query("push_devices")
+      .withIndex("by_user", (q) => q.eq("user_id", user._id))
+      .collect();
+    for (const device of devices) {
+      await ctx.db.delete(device._id);
+    }
+
     const stats = await ctx.db
       .query("user_stats")
       .withIndex("by_user_id", (q) => q.eq("user_id", user._id))
